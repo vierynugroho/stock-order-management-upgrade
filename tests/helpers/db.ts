@@ -3,6 +3,7 @@
 // (localhost / 127.0.0.1 / ::1 / socket), kecuali ALLOW_REMOTE_TEST_DB=1.
 import { existsSync } from "node:fs";
 import pg from "pg";
+import { parse } from "pg-connection-string";
 import { applyPending } from "../../scripts/lib/migrator.mjs";
 
 // Muat .env.local/.env (tidak menimpa variabel yang sudah di-set) agar TEST_DATABASE_URL berkredensial terbaca.
@@ -17,10 +18,12 @@ function dbName(url: string) {
 
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
 
-/** Host tujuan: hostname URL, atau `?host=` / PGHOST (seperti libpq) bila hostname kosong. */
-function dbHost(url: URL, env: Record<string, string | undefined>) {
-  const host = decodeURIComponent(url.hostname).replace(/^\[(.*)\]$/, "$1");
-  return host || url.searchParams.get("host") || env.PGHOST || "localhost";
+/**
+ * Host tujuan, dibaca dengan parser yang sama dengan pg.Client (pg-connection-string: `?host=` didahulukan atas
+ * hostname); bila kosong, PGHOST lalu localhost seperti libpq.
+ */
+function dbHost(url: string, env: Record<string, string | undefined>) {
+  return parse(url).host || env.PGHOST || "localhost";
 }
 
 /** Tolak URL yang bukan database test lokal. Murni (tanpa koneksi) agar bisa dites. */
@@ -29,7 +32,7 @@ export function assertTestDbUrl(url: string, env: Record<string, string | undefi
   if (!name.endsWith("_test")) {
     throw new Error(`Database test ditolak: nama harus berakhiran _test (dapat: ${name})`);
   }
-  const host = dbHost(new URL(url), env);
+  const host = dbHost(url, env);
   if (!LOCAL_HOSTS.has(host) && !host.startsWith("/") && env.ALLOW_REMOTE_TEST_DB !== "1") {
     throw new Error(
       `Database test ditolak: host ${host} bukan lokal (localhost/127.0.0.1/::1/socket). ` +

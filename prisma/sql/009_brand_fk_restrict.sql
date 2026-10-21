@@ -1,7 +1,6 @@
 -- 009: pastikan FK brand_id di 8 tabel ber-brand memakai ON DELETE RESTRICT ON UPDATE CASCADE (= definisi di 006).
 -- DB yang pernah `db push` dengan relasi brand opsional bisa punya FK yang sama namanya tetapi ON DELETE SET NULL;
 -- 006 tidak menyentuhnya karena constraint-nya sudah ada. FK yang sudah RESTRICT tidak diubah (idempotent).
--- allow-drop: FK brand_id hasil db push lama memakai SET NULL
 DO $$
 DECLARE
     t text;

@@ -14,12 +14,20 @@ File di folder ini dijalankan oleh runner `npm run db:migrate` (`scripts/migrate
     `ALTER TYPE … ADD VALUE` yang nilainya dipakai di file yang sama, `VACUUM`, dll. Pecah ke file terpisah bila
     memungkinkan, atau jalankan manual oleh DBA.
   - `CREATE INDEX` biasa mengunci tulis tabelnya selama index dibangun — untuk tabel besar jalankan di jam sepi.
-- **DROP harus diizinkan eksplisit.** Setiap statement yang memuat `DROP` (termasuk di dalam blok `DO $$ … $$`)
-  ditolak, dan seluruh run dibatalkan sebelum eksekusi apa pun, kecuali baris tepat di atas statement-nya:
+- **DROP harus diizinkan eksplisit.** Setiap kata `DROP` di kode ditolak — dan seluruh run dibatalkan sebelum
+  eksekusi apa pun — kecuali **baris tepat di atas baris yang memuat DROP** berisi `-- allow-drop: <alasan>`
+  (alasan wajib). Aturan ini sama di level atas maupun di dalam blok `DO $$ … $$`, termasuk SQL dinamis di dalam
+  blok (`EXECUTE '… DROP …'`, `EXECUTE format('… DROP …')`); komentar di atas `DO` tidak mengizinkan DROP di baris
+  lain di dalam blok. DROP di komentar dan di string biasa di luar blok dollar diabaikan.
 
   ```sql
   -- allow-drop: <alasan singkat>
   DROP INDEX IF EXISTS "contoh_idx";
+
+  DO $$ BEGIN
+      -- allow-drop: <alasan singkat>
+      EXECUTE format('ALTER TABLE %I DROP CONSTRAINT %I', 't', 'c');
+  END $$;
   ```
 
 - **File yang sudah berjalan jangan diubah.** Runner tidak menjalankannya ulang (hanya memberi peringatan bila

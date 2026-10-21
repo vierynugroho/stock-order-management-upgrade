@@ -75,6 +75,8 @@ describe("runSeed", () => {
           )
         ).rows.map((r) => r.name),
       );
+    await runSeed(); // mandiri: tidak bergantung pada test sebelumnya
+    assert.deepEqual(await roleOf("admin3@albana.com"), ["Admin"]);
     await withClient((c) =>
       c.query(
         `UPDATE user_brand_roles SET role_id = (SELECT id FROM roles WHERE name = 'Staff' AND brand_id = user_brand_roles.brand_id)
@@ -88,10 +90,12 @@ describe("runSeed", () => {
 
   it("user dengan role NULL tidak ditautkan ke brand", async () => {
     const { runSeed } = await import("../../prisma/seeders/main");
+    await runSeed(); // mandiri: brand & role default harus ada agar test ini bermakna
     await withClient((c) =>
       c.query(`INSERT INTO users (id, email, role) VALUES (gen_random_uuid(), 'tanpa-role@albana.com', NULL)`),
     );
     await runSeed();
+    assert.ok((await count(`SELECT count(*) n FROM user_brand_roles`)) > 0);
     assert.equal(
       await count(
         `SELECT count(*) n FROM user_brand_roles WHERE user_id = (SELECT id FROM users WHERE email = 'tanpa-role@albana.com')`,

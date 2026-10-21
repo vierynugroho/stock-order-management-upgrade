@@ -89,7 +89,7 @@ export function assertNoDrops(pending: MigrationFile[]) {
     )
     .join("\n");
   throw new Error(
-    `Ditolak — DROP tanpa izin (tambahkan '-- allow-drop: <alasan>' tepat di atas statement-nya):\n${detail}\nTidak ada yang dijalankan.`,
+    `Ditolak — DROP tanpa izin (tambahkan '-- allow-drop: <alasan>' tepat di atas baris DROP-nya):\n${detail}\nTidak ada yang dijalankan.`,
   );
 }
 

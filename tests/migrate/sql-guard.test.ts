@@ -60,6 +60,22 @@ describe("findDrops", () => {
   it("tetap menemukan DROP di dalam blok DO $$", () => {
     assert.equal(findDrops("DO $$ BEGIN DROP TABLE x; END $$;").length, 1);
   });
+  it("menemukan DROP di SQL dinamis (string di dalam blok DO): EXECUTE '…' dan format('…')", () => {
+    const d = findDrops("DO $$\nBEGIN\n    EXECUTE 'ALTER TABLE t DROP CONSTRAINT c';\nEND $$;");
+    assert.deepEqual(d, [{ line: 3, text: "EXECUTE 'ALTER TABLE t DROP CONSTRAINT c';" }]);
+    assert.equal(findDrops("DO $fn$ BEGIN EXECUTE format('ALTER TABLE %I DROP CONSTRAINT %I', 'a', 'b'); END $fn$;").length, 1);
+  });
+  it("allow-drop tepat di atas baris DROP di dalam blok DO berlaku (juga untuk SQL dinamis)", () => {
+    const sql = "DO $$\nBEGIN\n    -- allow-drop: FK lama\n    EXECUTE 'ALTER TABLE t DROP CONSTRAINT c';\nEND $$;";
+    assert.equal(findDrops(sql).length, 0);
+  });
+  it("allow-drop di atas DO tidak mengizinkan DROP di baris lain di dalam blok", () => {
+    const sql = "-- allow-drop: alasan\nDO $$\nBEGIN\n    EXECUTE 'ALTER TABLE t DROP CONSTRAINT c';\nEND $$;";
+    assert.equal(findDrops(sql).length, 1);
+  });
+  it("DROP di dalam komentar di blok DO tetap diabaikan", () => {
+    assert.equal(findDrops("DO $$ BEGIN -- DROP TABLE x\n PERFORM 1; END $$;").length, 0);
+  });
 });
 
 describe("util", () => {

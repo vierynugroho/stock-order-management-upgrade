@@ -10,8 +10,9 @@
 //                                              # DB lama (tabel sudah dibuat manual/Prisma): tandai file aktif s.d. file
 //                                              # tsb sebagai sudah berjalan TANPA mengeksekusi
 //
-// Aturan: file yang memuat DROP ditolak (run dibatalkan sebelum eksekusi) kecuali statement-nya diberi komentar
-// `-- allow-drop: <alasan>` tepat di baris atasnya; file yang seluruhnya di-comment (ditunda) dilewati & tidak dicatat.
+// Aturan: file yang memuat DROP ditolak (run dibatalkan sebelum eksekusi) kecuali baris DROP-nya (juga di dalam blok
+// DO / SQL dinamis) diberi komentar `-- allow-drop: <alasan>` tepat di baris atasnya; file yang seluruhnya
+// di-comment (ditunda) dilewati & tidak dicatat.
 // File yang sudah berjalan tidak pernah dijalankan ulang; bila isinya berubah hanya diberi peringatan (buat file SQL
 // baru untuk perubahan). Tiap file berjalan dalam satu transaksi (DDL PostgreSQL transaksional): bila gagal, seluruh
 // file di-ROLLBACK dan tidak dicatat — perbaiki lalu ulangi.

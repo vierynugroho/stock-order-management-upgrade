@@ -12,13 +12,15 @@ function dollarTagAt(sql: string, i: number) {
  * Salinan SQL yang hanya berisi kode: komentar (`--`, `/* *\/` bersarang), string ('…' dengan '' sebagai escape;
  * E'…' juga dengan `\`), dan identifier "…" diganti spasi. Panjang & baris dipertahankan agar nomor baris tetap
  * akurat. Isi blok dollar-quoted (`$$…$$`, `$tag$…$tag$`) ikut dikosongkan, kecuali `keepDollar` (untuk pemindaian
- * DROP, supaya DROP di dalam `DO $$ … $$` tetap terdeteksi; string di dalamnya tetap dikosongkan).
+ * DROP): isi blok dipertahankan, termasuk string di dalamnya (SQL dinamis `EXECUTE '… DROP …'` / `format('…')`),
+ * sedangkan komentar di dalam blok tetap dikosongkan. String di luar blok dollar tetap dikosongkan.
  */
 export function codeOnly(sql: string, keepDollar = false) {
   const out = sql.split("");
   const blank = (from: number, to: number) => {
     for (let k = from; k < Math.min(to, out.length); k++) if (out[k] !== "\n") out[k] = " ";
   };
+  let dollar: string | null = null; // tag blok dollar yang sedang terbuka (hanya dipakai bila keepDollar)
   let i = 0;
   while (i < sql.length) {
     const ch = sql[i];
@@ -47,7 +49,8 @@ export function codeOnly(sql: string, keepDollar = false) {
         else if (sql[j] === ch) break;
         else j++;
       }
-      blank(i, j + 1);
+      // Di dalam blok dollar (keepDollar) string adalah SQL dinamis: dipertahankan agar DROP-nya terdeteksi.
+      if (!dollar) blank(i, j + 1);
       i = j + 1;
     } else if (ch === "$") {
       const tag = dollarTagAt(sql, i);
@@ -56,6 +59,8 @@ export function codeOnly(sql: string, keepDollar = false) {
         continue;
       }
       if (keepDollar) {
+        if (!dollar) dollar = tag;
+        else if (tag === dollar) dollar = null;
         i += tag.length;
         continue;
       }
@@ -87,21 +92,18 @@ function statementRanges(sql: string) {
 }
 
 /**
- * Semua kemunculan kata DROP di kode (bukan komentar/string) beserta nomor barisnya, kecuali pada statement yang
- * baris tepat di atasnya `-- allow-drop: <alasan>` (alasan wajib diisi).
+ * Semua kemunculan kata DROP di kode (bukan komentar; string hanya bila berada di dalam blok dollar, yaitu SQL
+ * dinamis `EXECUTE`) beserta nomor barisnya, kecuali yang baris tepat di atas BARIS DROP-nya
+ * `-- allow-drop: <alasan>` (alasan wajib diisi). Aturan yang sama berlaku di level atas maupun di dalam blok `DO`.
  */
 export function findDrops(sql: string) {
   const code = codeOnly(sql, true);
   const lines = sql.split("\n");
   const found: { line: number; text: string }[] = [];
-  for (const { start, end } of statementRanges(sql)) {
-    const first = start + (code.slice(start, end).length - code.slice(start, end).trimStart().length);
-    const above = lines[lineOf(sql, first) - 2] ?? "";
-    if (/^\s*--\s*allow-drop:\s*\S/i.test(above)) continue;
-    for (const match of code.slice(start, end).matchAll(/\bDROP\b/gi)) {
-      const line = lineOf(sql, start + match.index);
-      found.push({ line, text: lines[line - 1].trim() });
-    }
+  for (const match of code.matchAll(/\bDROP\b/gi)) {
+    const line = lineOf(sql, match.index);
+    if (/^\s*--\s*allow-drop:\s*\S/i.test(lines[line - 2] ?? "")) continue;
+    found.push({ line, text: lines[line - 1].trim() });
   }
   return found;
 }

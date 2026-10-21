@@ -24,7 +24,7 @@ export type RoleView = {
 	id: string;
 	name: string;
 	isDefault: boolean;
-	isOwner: boolean;
+	isBrandAdmin: boolean;
 	memberCount: number;
 	permissionCodes: string[];
 };

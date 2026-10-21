@@ -5,9 +5,9 @@ import { isRecordNotFound, isUniqueViolation } from "@/server/common/utils/prism
 import { basePrisma } from "@/server/config/prisma";
 import {
 	type Actor,
-	actorIsOwner,
+	actorIsBrandAdmin,
 	codesMissingFromActor,
-	isOwnerRole,
+	isBrandAdminRole,
 	notInBrand,
 	permissionNotOwned,
 } from "@/server/modules/role/service";
@@ -35,15 +35,15 @@ const toView = (m: MemberRow): MemberView => ({
 });
 
 const forbidden = (reason: string) => ServiceResponse.failure(`Forbidden - ${reason}`, null, StatusCodes.FORBIDDEN);
-const ownerOnly = () => forbidden("role Owner hanya bisa diberikan atau dicabut oleh Owner atau platform admin");
+const brandAdminOnly = () => forbidden("hanya Brand Admin atau Superadmin yang dapat memberikan/mencabut role Brand Admin");
 const alreadyMember = () => ServiceResponse.failure("User sudah menjadi anggota brand ini", null, StatusCodes.CONFLICT);
 const emailTaken = () => ServiceResponse.failure("Email sudah terdaftar, coba lagi", null, StatusCodes.CONFLICT);
 const memberChanged = () =>
 	ServiceResponse.failure("Data anggota berubah, muat ulang lalu coba lagi", null, StatusCodes.CONFLICT);
-const lastOwner = () =>
-	ServiceResponse.failure("Brand minimal harus memiliki satu Owner", null, StatusCodes.BAD_REQUEST);
+const lastBrandAdmin = () =>
+	ServiceResponse.failure("Brand minimal harus memiliki satu Brand Admin", null, StatusCodes.BAD_REQUEST);
 
-class LastOwnerError extends Error {}
+class LastBrandAdminError extends Error {}
 
 const findMembership = (brandId: string, userId: string) =>
 	basePrisma().userBrandRole.findUnique({
@@ -59,9 +59,9 @@ const findRole = (brandId: string, roleId: string) =>
 
 type AssignableRole = NonNullable<Awaited<ReturnType<typeof findRole>>>;
 
-/** Batas pemberian hak: role Owner hanya oleh Owner/platform admin; isi role harus subset permission pelaku. */
+/** Batas pemberian hak: role Brand Admin hanya oleh Brand Admin/Superadmin; isi role harus subset permission pelaku. */
 async function checkAssignable(actor: Actor, role: AssignableRole) {
-	if (isOwnerRole(role) && !(await actorIsOwner(actor))) return ownerOnly();
+	if (isBrandAdminRole(role) && !(await actorIsBrandAdmin(actor))) return brandAdminOnly();
 	const missing = codesMissingFromActor(
 		actor,
 		role.rolePermissions.map((rp) => rp.permission.code),
@@ -71,19 +71,19 @@ async function checkAssignable(actor: Actor, role: AssignableRole) {
 }
 
 /**
- * Jalankan perubahan yang mengurangi jumlah Owner. Baris role Owner dikunci (FOR UPDATE) agar dua pencabutan
- * bersamaan tidak sama-sama lolos; ditolak bila tidak ada Owner lain selain `userId`.
+ * Jalankan perubahan yang mengurangi jumlah Brand Admin. Baris role Brand Admin dikunci (FOR UPDATE) agar dua pencabutan
+ * bersamaan tidak sama-sama lolos; ditolak bila tidak ada Brand Admin lain selain `userId`.
  */
-async function withoutLosingLastOwner<T>(
+async function withoutLosingLastBrandAdmin<T>(
 	brandId: string,
-	ownerRoleId: string,
+	brandAdminRoleId: string,
 	userId: string,
 	mutate: (tx: Prisma.TransactionClient) => Promise<T>,
 ): Promise<T> {
 	return basePrisma().$transaction(async (tx) => {
-		await tx.$queryRaw`SELECT id FROM roles WHERE id = ${ownerRoleId}::uuid FOR UPDATE`;
-		const others = await tx.userBrandRole.count({ where: { brandId, roleId: ownerRoleId, userId: { not: userId } } });
-		if (others === 0) throw new LastOwnerError();
+		await tx.$queryRaw`SELECT id FROM roles WHERE id = ${brandAdminRoleId}::uuid FOR UPDATE`;
+		const others = await tx.userBrandRole.count({ where: { brandId, roleId: brandAdminRoleId, userId: { not: userId } } });
+		if (others === 0) throw new LastBrandAdminError();
 		return mutate(tx);
 	});
 }
@@ -110,7 +110,7 @@ class MemberService {
 	/**
 	 * Tautkan (user lama) atau buat (user baru) anggota ke brand dengan role `roleId`, TANPA memeriksa role maupun hak
 	 * pemberi. Hanya boleh dipanggil setelah pemanggil memverifikasi bahwa `roleId` milik brand `brandId` dan bahwa
-	 * pelaku berhak memberikan role itu (lihat `add` dan `platformService.addOwner`). Jangan dipanggil langsung dari
+	 * pelaku berhak memberikan role itu (lihat `add` dan `platformService.addBrandAdmin`). Jangan dipanggil langsung dari
 	 * request / route handler.
 	 */
 	public async attachWithVerifiedRole(brandId: string, roleId: string, input: NewMemberFields) {
@@ -182,25 +182,25 @@ class MemberService {
 		const role = await findRole(actor.brandId, roleId);
 		if (!role) return notInBrand();
 
-		const wasOwner = isOwnerRole(membership.role);
-		if (wasOwner && !(await actorIsOwner(actor))) return ownerOnly();
+		const wasBrandAdmin = isBrandAdminRole(membership.role);
+		if (wasBrandAdmin && !(await actorIsBrandAdmin(actor))) return brandAdminOnly();
 		const denied = await checkAssignable(actor, role);
 		if (denied) return denied;
 
-		if (wasOwner && !isOwnerRole(role)) {
+		if (wasBrandAdmin && !isBrandAdminRole(role)) {
 			try {
-				const updated = await withoutLosingLastOwner(actor.brandId, membership.role.id, userId, (tx) =>
+				const updated = await withoutLosingLastBrandAdmin(actor.brandId, membership.role.id, userId, (tx) =>
 					tx.userBrandRole.update({ where: { id: membership.id }, data: { roleId: role.id }, select: memberSelect }),
 				);
 				return ServiceResponse.success("Role anggota berhasil diubah", toView(updated));
 			} catch (error) {
-				if (error instanceof LastOwnerError) return lastOwner();
+				if (error instanceof LastBrandAdminError) return lastBrandAdmin();
 				throw error;
 			}
 		}
 
-		// Tulis kondisional: hanya bila role keanggotaan masih yang dibaca di atas (keputusan Owner/hak pemberi
-		// diambil dari role itu). Bila berubah di antara baca dan tulis (mis. baru dijadikan Owner), tolak.
+		// Tulis kondisional: hanya bila role keanggotaan masih yang dibaca di atas (keputusan Brand Admin/hak pemberi
+		// diambil dari role itu). Bila berubah di antara baca dan tulis (mis. baru dijadikan Brand Admin), tolak.
 		try {
 			const updated = await basePrisma().userBrandRole.update({
 				where: { id: membership.id, roleId: membership.role.id },
@@ -221,14 +221,14 @@ class MemberService {
 		if (!membership) return notInBrand();
 
 		// Hanya keanggotaan di brand ini yang dihapus; akun user tetap ada.
-		if (isOwnerRole(membership.role)) {
-			if (!(await actorIsOwner(actor))) return ownerOnly();
+		if (isBrandAdminRole(membership.role)) {
+			if (!(await actorIsBrandAdmin(actor))) return brandAdminOnly();
 			try {
-				await withoutLosingLastOwner(actor.brandId, membership.role.id, userId, (tx) =>
+				await withoutLosingLastBrandAdmin(actor.brandId, membership.role.id, userId, (tx) =>
 					tx.userBrandRole.deleteMany({ where: { id: membership.id, brandId: actor.brandId } }),
 				);
 			} catch (error) {
-				if (error instanceof LastOwnerError) return lastOwner();
+				if (error instanceof LastBrandAdminError) return lastBrandAdmin();
 				throw error;
 			}
 		} else {

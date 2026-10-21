@@ -73,10 +73,17 @@ export const PERMISSIONS = [
 
 export type PermissionCode = (typeof PERMISSIONS)[number]["code"];
 
-export const OWNER_ROLE_NAME = "Owner";
+/** Role bawaan dengan semua permission brand (dulu "Owner"; di-rename oleh prisma/sql/013). */
+export const BRAND_ADMIN_ROLE_NAME = "Brand Admin";
+/** Role bawaan untuk operasional harian (dulu "Staff"; di-rename oleh prisma/sql/013). */
+export const BRAND_USER_ROLE_NAME = "Brand User";
+/** Label level platform (`users.is_platform_admin`), bukan role per brand. */
+export const SUPERADMIN_ROLE_LABEL = "Superadmin";
+/** Role kustom warisan: dulu role bawaan "Admin"; sejak prisma/sql/013 bukan lagi role bawaan (is_default = false). */
+export const LEGACY_ADMIN_ROLE_NAME = "Admin";
 
 /**
- * Permission yang TIDAK dimiliki role Admin bawaan. `category.read` & `report.orders.view` sengaja dimiliki Admin
+ * Permission yang TIDAK dimiliki role Admin lama. `category.read` & `report.orders.view` sengaja dimiliki Admin
  * (sebelum migrasi Admin bisa membaca kategori & laporan order); diberikan ke role Admin lama oleh
  * prisma/sql/012_admin_default_read_access.sql.
  */
@@ -90,7 +97,15 @@ const ADMIN_EXCLUDED: readonly PermissionCode[] = [
 	"report.transactions.view",
 ];
 
-const STAFF_PERMISSIONS: PermissionCode[] = [
+/**
+ * Set permission role Admin lama (= isi 007 + 012). Hanya dipakai seeder untuk membuat role kustom "Admin" bagi user
+ * ADMIN lama bila belum ada; bukan template role bawaan.
+ */
+export const LEGACY_ADMIN_PERMISSIONS: readonly PermissionCode[] = PERMISSIONS.map((x) => x.code).filter(
+	(code) => !ADMIN_EXCLUDED.includes(code),
+);
+
+const BRAND_USER_PERMISSIONS: PermissionCode[] = [
 	"auth.me",
 	"auth.update-profile",
 	"product.read",
@@ -109,10 +124,12 @@ const STAFF_PERMISSIONS: PermissionCode[] = [
 	"receipt.view",
 ];
 
-export type DefaultRole = { name: "Owner" | "Admin" | "Staff"; permissions: "ALL" | PermissionCode[] };
+export type DefaultRole = {
+	name: typeof BRAND_ADMIN_ROLE_NAME | typeof BRAND_USER_ROLE_NAME;
+	permissions: "ALL" | PermissionCode[];
+};
 
 export const DEFAULT_ROLES: DefaultRole[] = [
-	{ name: OWNER_ROLE_NAME, permissions: "ALL" },
-	{ name: "Admin", permissions: PERMISSIONS.map((x) => x.code).filter((code) => !ADMIN_EXCLUDED.includes(code)) },
-	{ name: "Staff", permissions: STAFF_PERMISSIONS },
+	{ name: BRAND_ADMIN_ROLE_NAME, permissions: "ALL" },
+	{ name: BRAND_USER_ROLE_NAME, permissions: BRAND_USER_PERMISSIONS },
 ];

@@ -1,5 +1,5 @@
 // Test API platform brand: hanya platform admin; buat brand + 3 role bawaan (satu transaksi), slug unik,
-// tambah Owner (user baru / lama) yang langsung bisa bekerja di brand barunya.
+// tambah Brand Admin (user baru / lama) yang langsung bisa bekerja di brand barunya.
 import "../helpers/testEnv";
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
@@ -20,7 +20,7 @@ let brandCId: string;
 
 const createBrand = (token: string, json: unknown) =>
   call(brandsRoute.POST, { url: "/api/platform/brands", method: "POST", token, json });
-const addOwner = (id: string, token: string, json: unknown) =>
+const addBrandAdmin = (id: string, token: string, json: unknown) =>
   call(brandMembersRoute.POST, { url: `/api/platform/brands/${id}/members`, method: "POST", token, params: { id }, json });
 
 describe("API platform brand", () => {
@@ -42,18 +42,22 @@ describe("API platform brand", () => {
     const create = await createBrand(adminToken, { name: "X", slug: "x" });
     assert.equal(create.status, 403);
     assert.equal(create.body.message, FORBIDDEN);
-    const owner = await addOwner("00000000-0000-4000-8000-000000000000", adminToken, { email: "a@b.co" });
+    const owner = await addBrandAdmin("00000000-0000-4000-8000-000000000000", adminToken, { email: "a@b.co" });
     assert.equal(owner.status, 403);
     assert.equal(owner.body.message, FORBIDDEN);
     assert.equal((await call(brandsRoute.GET, { url: "/api/platform/brands" })).status, 401);
   });
 
-  it("superadmin membuat brand-c → 201 dengan role Owner/Admin/Staff", async () => {
+  it("superadmin membuat brand-c → 201 dengan role bawaan Brand Admin/Brand User saja", async () => {
     const res = await createBrand(superToken, { name: "Brand C", slug: "brand-c", email: "c@brand.test", phoneNumber: "0812", address: "Jl. C" });
     assert.equal(res.status, 201, JSON.stringify(res.body));
     brandCId = res.body.responseObject.id;
     const roles = await basePrisma().role.findMany({ where: { brandId: brandCId }, select: { name: true, isDefault: true } });
-    assert.deepEqual(roles.map((r) => r.name).sort(), ["Admin", "Owner", "Staff"]);
+    assert.deepEqual(roles.map((r) => r.name).sort(), ["Brand Admin", "Brand User"]);
+    assert.deepEqual(
+      (res.body.responseObject.roles as { name: string }[]).map((r) => r.name).sort(),
+      ["Brand Admin", "Brand User"],
+    );
     assert.ok(roles.every((r) => r.isDefault));
   });
 
@@ -76,12 +80,12 @@ describe("API platform brand", () => {
     assert.equal(list.find((b) => b.slug === "albana-clodi")?.memberCount, expected);
   });
 
-  it("brand-c: tambah Owner baru → login berisi brand-c sebagai Owner dan bisa POST /api/categories", async () => {
+  it("brand-c: tambah Brand Admin baru → login berisi brand-c sebagai Brand Admin dan bisa POST /api/categories", async () => {
     const email = "owner-c@test.local";
     const password = "rahasia-owner-c";
-    const res = await addOwner(brandCId, superToken, { email, fullname: "Owner C", password, roleId: "diabaikan" });
+    const res = await addBrandAdmin(brandCId, superToken, { email, fullname: "Brand Admin C", password, roleId: "diabaikan" });
     assert.equal(res.status, 201, JSON.stringify(res.body));
-    assert.equal(res.body.responseObject.role.name, "Owner");
+    assert.equal(res.body.responseObject.role.name, "Brand Admin");
 
     const login = await call((await import("../../app/api/auth/login/route")).POST, {
       url: "/api/auth/login",
@@ -91,7 +95,7 @@ describe("API platform brand", () => {
     const brands = login.body.responseObject.brands as { slug: string; role: { name: string } }[];
     const bc = brands.find((b) => b.slug === "brand-c");
     assert.ok(bc, JSON.stringify(brands));
-    assert.equal(bc.role.name, "Owner");
+    assert.equal(bc.role.name, "Brand Admin");
 
     const token = login.body.responseObject.token as string;
     const cat = await call(categoriesRoute.POST, { url: "/api/categories", token, json: { name: "Kategori C" } });
@@ -102,38 +106,38 @@ describe("API platform brand", () => {
 
   it("user lama hanya ditautkan (password tak berubah); sudah anggota → 409; user baru tanpa fullname/password → 400", async () => {
     const before = await basePrisma().user.findUniqueOrThrow({ where: { email: ADMIN.email } });
-    const res = await addOwner(brandCId, superToken, { email: ADMIN.email, fullname: "Ganti", password: "password-baru-1" });
+    const res = await addBrandAdmin(brandCId, superToken, { email: ADMIN.email, fullname: "Ganti", password: "password-baru-1" });
     assert.equal(res.status, 201);
     const after = await basePrisma().user.findUniqueOrThrow({ where: { email: ADMIN.email } });
     assert.equal(after.password, before.password);
     assert.equal(after.fullname, before.fullname);
-    assert.equal((await addOwner(brandCId, superToken, { email: ADMIN.email })).status, 409);
-    assert.equal((await addOwner(brandCId, superToken, { email: "baru@test.local" })).status, 400);
-    assert.equal((await addOwner(brandCId, superToken, { email: "pendek@test.local", fullname: "P", password: "short" })).status, 400);
+    assert.equal((await addBrandAdmin(brandCId, superToken, { email: ADMIN.email })).status, 409);
+    assert.equal((await addBrandAdmin(brandCId, superToken, { email: "baru@test.local" })).status, 400);
+    assert.equal((await addBrandAdmin(brandCId, superToken, { email: "pendek@test.local", fullname: "P", password: "short" })).status, 400);
   });
 
   it("brand tidak ada → 404 'Data tidak ditemukan'; id bukan uuid → 400; field berbahaya diabaikan", async () => {
-    const miss = await addOwner("00000000-0000-4000-8000-000000000000", superToken, { email: "x@test.local", fullname: "X", password: "password-1" });
+    const miss = await addBrandAdmin("00000000-0000-4000-8000-000000000000", superToken, { email: "x@test.local", fullname: "X", password: "password-1" });
     assert.equal(miss.status, 404);
     assert.equal(miss.body.message, "Data tidak ditemukan");
-    assert.equal((await addOwner("bukan-uuid", superToken, { email: "x@test.local" })).status, 400);
+    assert.equal((await addBrandAdmin("bukan-uuid", superToken, { email: "x@test.local" })).status, 400);
 
-    const res = await addOwner(brandCId, superToken, {
+    const res = await addBrandAdmin(brandCId, superToken, {
       email: "evil@test.local", fullname: "Evil", password: "password-1", isPlatformAdmin: true,
     });
     assert.equal(res.status, 201);
     assert.equal((await basePrisma().user.findUniqueOrThrow({ where: { email: "evil@test.local" } })).isPlatformAdmin, false);
   });
 
-  it("tambah Owner ke brand isActive = false → 201 (platform admin menyiapkan brand sebelum diaktifkan)", async () => {
+  it("tambah Brand Admin ke brand isActive = false → 201 (Superadmin menyiapkan brand sebelum diaktifkan)", async () => {
     const created = await createBrand(superToken, { name: "Brand Nonaktif", slug: "brand-nonaktif" });
     assert.equal(created.status, 201, JSON.stringify(created.body));
     const id = created.body.responseObject.id as string;
     await basePrisma().brand.update({ where: { id }, data: { isActive: false } });
 
-    const res = await addOwner(id, superToken, { email: "owner-nonaktif@test.local", fullname: "Owner N", password: "password-1" });
+    const res = await addBrandAdmin(id, superToken, { email: "owner-nonaktif@test.local", fullname: "Brand Admin N", password: "password-1" });
     assert.equal(res.status, 201, JSON.stringify(res.body));
-    assert.equal(res.body.responseObject.role.name, "Owner");
+    assert.equal(res.body.responseObject.role.name, "Brand Admin");
     assert.equal(await basePrisma().userBrandRole.count({ where: { brandId: id } }), 1);
   });
 
@@ -151,9 +155,9 @@ describe("API platform brand", () => {
   });
 
   it("kegagalan saat membuat role → transaksi rollback, tidak ada brand yatim", async () => {
-    // Trigger sementara di DB uji memaksa insert role "Staff" gagal di tengah transaksi.
+    // Trigger sementara di DB uji memaksa insert role "Brand User" (role kedua) gagal di tengah transaksi.
     await withClient(async (c) => {
-      await c.query(`CREATE FUNCTION fail_staff() RETURNS trigger AS $$ BEGIN IF NEW.name = 'Staff' THEN RAISE EXCEPTION 'boom'; END IF; RETURN NEW; END $$ LANGUAGE plpgsql`);
+      await c.query(`CREATE FUNCTION fail_staff() RETURNS trigger AS $$ BEGIN IF NEW.name = 'Brand User' THEN RAISE EXCEPTION 'boom'; END IF; RETURN NEW; END $$ LANGUAGE plpgsql`);
       await c.query(`CREATE TRIGGER fail_staff_trg BEFORE INSERT ON roles FOR EACH ROW EXECUTE FUNCTION fail_staff()`);
     });
     try {

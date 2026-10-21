@@ -1,4 +1,4 @@
-// Test API katalog permission & role per brand: validasi kode, nama unik, role Owner/bawaan terkunci, role yang
+// Test API katalog permission & role per brand: validasi kode, nama unik, role Brand Admin/bawaan terkunci, role yang
 // dipakai tidak bisa dihapus, batas pemberian hak (role kustom hanya berisi permission milik pelaku), isolasi brand.
 import "../helpers/testEnv";
 import assert from "node:assert/strict";
@@ -87,34 +87,40 @@ describe("API role & permission", () => {
   });
 
   // ---------------------------------------------------------------- list & create
-  it("GET /api/roles: role bawaan dengan isOwner, memberCount, permissionCodes", async () => {
+  it("GET /api/roles: role bawaan dengan isBrandAdmin, memberCount, permissionCodes", async () => {
     const res = await call(rolesRoute.GET, { url: "/api/roles", token: ownerToken });
     assert.equal(res.status, 200);
     const list = res.body.responseObject as {
       id: string;
       name: string;
       isDefault: boolean;
-      isOwner: boolean;
+      isBrandAdmin: boolean;
       memberCount: number;
       permissionCodes: string[];
     }[];
     const byName = new Map(list.map((r) => [r.name, r]));
     assert.ok(!list.some((r) => r.id === roleBId), "role brand lain tidak ikut");
-    const owner = byName.get("Owner");
-    assert.ok(owner);
-    assert.equal(owner.isOwner, true);
-    assert.equal(owner.isDefault, true);
-    assert.equal(owner.memberCount, 1);
-    assert.equal(owner.permissionCodes.length, PERMISSIONS.length);
+    const brandAdmin = byName.get("Brand Admin");
+    assert.ok(brandAdmin);
+    assert.equal(brandAdmin.isBrandAdmin, true);
+    assert.equal(brandAdmin.isDefault, true);
+    assert.equal(brandAdmin.memberCount, 1);
+    assert.equal(brandAdmin.permissionCodes.length, PERMISSIONS.length);
+    const brandUser = byName.get("Brand User");
+    assert.ok(brandUser);
+    assert.equal(brandUser.isBrandAdmin, false);
+    assert.equal(brandUser.isDefault, true);
+    // Admin = role kustom warisan (bukan bawaan) untuk user ADMIN lama.
     const admin = byName.get("Admin");
     assert.ok(admin);
-    assert.equal(admin.isOwner, false);
+    assert.equal(admin.isBrandAdmin, false);
+    assert.equal(admin.isDefault, false);
     assert.equal(admin.memberCount, 10);
     assert.ok(!admin.permissionCodes.includes("role.manage"));
     assert.equal(byName.get("Pengelola")?.isDefault, false);
   });
 
-  it("Owner membuat role Kasir [order.read, order.create] → 201; brandId di body diabaikan", async () => {
+  it("Brand Admin membuat role Kasir [order.read, order.create] → 201; brandId di body diabaikan", async () => {
     const res = await call(rolesRoute.POST, {
       url: "/api/roles",
       token: ownerToken,
@@ -124,7 +130,7 @@ describe("API role & permission", () => {
     const role = res.body.responseObject;
     assert.equal(role.name, "Kasir");
     assert.equal(role.isDefault, false);
-    assert.equal(role.isOwner, false);
+    assert.equal(role.isBrandAdmin, false);
     assert.equal(role.memberCount, 0);
     assert.deepEqual([...role.permissionCodes].sort(), ["order.create", "order.read"]);
     kasirId = role.id;
@@ -135,7 +141,7 @@ describe("API role & permission", () => {
   });
 
   it("nama role duplikat di brand (juga beda huruf besar/kecil) → 409", async () => {
-    for (const name of ["Kasir", "kasir", "Owner"]) {
+    for (const name of ["Kasir", "kasir", "Brand Admin", "brand user"]) {
       const res = await call(rolesRoute.POST, {
         url: "/api/roles",
         token: ownerToken,
@@ -280,41 +286,53 @@ describe("API role & permission", () => {
     assert.equal(unknown.status, 400);
   });
 
-  it("PUT role Owner → 403, permission Owner tetap lengkap", async () => {
+  it("PUT role Brand Admin → 403, permission Brand Admin tetap lengkap", async () => {
     const res = await call(roleIdRoute.PUT, {
-      url: `/api/roles/${roleIds.Owner}`,
+      url: `/api/roles/${roleIds["Brand Admin"]}`,
       method: "PUT",
       token: ownerToken,
-      params: { id: roleIds.Owner },
-      json: { name: "Owner", permissionCodes: ["order.read"] },
+      params: { id: roleIds["Brand Admin"] },
+      json: { name: "Brand Admin", permissionCodes: ["order.read"] },
     });
     assert.equal(res.status, 403);
-    assert.match(res.body.message, /^Forbidden - /);
-    assert.equal((await roleCodes(roleIds.Owner)).length, PERMISSIONS.length);
+    assert.equal(res.body.message, "Forbidden - role Brand Admin tidak bisa diubah");
+    assert.equal((await roleCodes(roleIds["Brand Admin"])).length, PERMISSIONS.length);
   });
 
-  it("PUT role bawaan (Staff): permission boleh diubah, nama tidak → 400", async () => {
-    const before = await roleCodes(roleIds.Staff);
+  it("PUT role bawaan (Brand User): permission boleh diubah, nama tidak → 400", async () => {
+    const before = await roleCodes(roleIds["Brand User"]);
     const rename = await call(roleIdRoute.PUT, {
-      url: `/api/roles/${roleIds.Staff}`,
+      url: `/api/roles/${roleIds["Brand User"]}`,
       method: "PUT",
       token: ownerToken,
-      params: { id: roleIds.Staff },
+      params: { id: roleIds["Brand User"] },
       json: { name: "Karyawan", permissionCodes: before },
     });
     assert.equal(rename.status, 400);
     const same = await call(roleIdRoute.PUT, {
-      url: `/api/roles/${roleIds.Staff}`,
+      url: `/api/roles/${roleIds["Brand User"]}`,
       method: "PUT",
       token: ownerToken,
-      params: { id: roleIds.Staff },
-      json: { name: "Staff", permissionCodes: before },
+      params: { id: roleIds["Brand User"] },
+      json: { name: "Brand User", permissionCodes: before },
     });
     assert.equal(same.status, 200);
   });
 
   // ---------------------------------------------------------------- delete
-  it("DELETE Admin (role bawaan) → 400", async () => {
+  it("DELETE Brand User (role bawaan) → 400", async () => {
+    const res = await call(roleIdRoute.DELETE, {
+      url: `/api/roles/${roleIds["Brand User"]}`,
+      method: "DELETE",
+      token: ownerToken,
+      params: { id: roleIds["Brand User"] },
+    });
+    assert.equal(res.status, 400);
+    assert.equal(res.body.message, "Role bawaan tidak bisa dihapus");
+    assert.ok(await basePrisma().role.findUnique({ where: { id: roleIds["Brand User"] } }));
+  });
+
+  it("DELETE Admin (kustom warisan, masih dipakai 10 anggota) → 400", async () => {
     const res = await call(roleIdRoute.DELETE, {
       url: `/api/roles/${roleIds.Admin}`,
       method: "DELETE",
@@ -322,15 +340,16 @@ describe("API role & permission", () => {
       params: { id: roleIds.Admin },
     });
     assert.equal(res.status, 400);
+    assert.equal(res.body.message, "Role masih dipakai anggota dan tidak bisa dihapus");
     assert.ok(await basePrisma().role.findUnique({ where: { id: roleIds.Admin } }));
   });
 
-  it("DELETE Owner → 400 (role bawaan)", async () => {
+  it("DELETE Brand Admin → 400 (role bawaan)", async () => {
     const res = await call(roleIdRoute.DELETE, {
-      url: `/api/roles/${roleIds.Owner}`,
+      url: `/api/roles/${roleIds["Brand Admin"]}`,
       method: "DELETE",
       token: ownerToken,
-      params: { id: roleIds.Owner },
+      params: { id: roleIds["Brand Admin"] },
     });
     assert.equal(res.status, 400);
   });
@@ -392,7 +411,7 @@ describe("API role & permission", () => {
     const inviter = await withRole("Hanya Invite", ["user.invite"]);
     const list = await call(rolesRoute.GET, { url: "/api/roles", token: inviter });
     assert.equal(list.status, 200);
-    assert.ok((list.body.responseObject as { name: string }[]).some((r) => r.name === "Owner"));
+    assert.ok((list.body.responseObject as { name: string }[]).some((r) => r.name === "Brand Admin"));
     const post = await call(rolesRoute.POST, {
       url: "/api/roles",
       token: inviter,
@@ -401,9 +420,9 @@ describe("API role & permission", () => {
     assert.equal(post.status, 403);
     assert.equal(post.body.message, "Forbidden - tidak memiliki izin role.manage");
     const detail = await call(roleIdRoute.GET, {
-      url: `/api/roles/${roleIds.Staff}`,
+      url: `/api/roles/${roleIds["Brand User"]}`,
       token: inviter,
-      params: { id: roleIds.Staff },
+      params: { id: roleIds["Brand User"] },
     });
     assert.equal(detail.status, 403);
     const catalog = await call(permissionsRoute.GET, { url: "/api/permissions", token: inviter });

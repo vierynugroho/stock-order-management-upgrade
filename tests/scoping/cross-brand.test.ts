@@ -30,8 +30,8 @@ const NOT_IN_BRAND = "Data tidak ditemukan di brand aktif";
 let defaultBrandId: string;
 let defaultBrandName: string;
 let brandB: string;
-let ownerA: string; // token Owner brand default
-let ownerB: string; // token Owner brand B
+let ownerA: string; // token Brand Admin brand default (Superadmin)
+let ownerB: string; // token Brand Admin brand B
 
 // Fixture brand default (A) dan brand B
 const A = { customerId: "", paymentMethodId: "", categoryId: "", productId: "", variantId: "", orderId: "" };
@@ -124,13 +124,13 @@ describe("isolasi lintas brand", () => {
     defaultBrandName = defaultBrand.name;
     ownerA = await loginAs(SUPERADMIN.email, SUPERADMIN.password);
 
-    // Brand B + Owner B (semua permission)
+    // Brand B + Brand Admin B (semua permission)
     brandB = (await base.brand.create({ data: { name: "Brand B Cross", slug: "brand-b-cross", owner: "Owner B" } })).id;
     const allPerms = await base.permission.findMany({ select: { id: true } });
     const roleB = await base.role.create({
       data: {
         brandId: brandB,
-        name: "Owner",
+        name: "Brand Admin",
         isDefault: true,
         rolePermissions: { create: allPerms.map((p) => ({ permissionId: p.id })) },
       },

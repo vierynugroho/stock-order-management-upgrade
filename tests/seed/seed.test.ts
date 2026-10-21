@@ -33,10 +33,17 @@ describe("runSeed", () => {
     assert.deepEqual(await snapshot(), first);
   });
 
-  it("1 brand, 11 user, 3 role, tautan user benar", async () => {
+  it("1 brand, 11 user, 3 role (Brand Admin & Brand User bawaan, Admin kustom), tautan user benar", async () => {
     assert.equal(await count(`SELECT count(*) n FROM brands`), 1);
     assert.equal(await count(`SELECT count(*) n FROM users`), 11);
-    assert.equal(await count(`SELECT count(*) n FROM roles`), 3);
+    assert.deepEqual(
+      (await withClient((c) => c.query("SELECT name, is_default FROM roles ORDER BY name"))).rows,
+      [
+        { name: "Admin", is_default: false },
+        { name: "Brand Admin", is_default: true },
+        { name: "Brand User", is_default: true },
+      ],
+    );
     const link = (email: string) =>
       withClient(
         async (c) =>
@@ -48,7 +55,7 @@ describe("runSeed", () => {
             )
           ).rows,
       );
-    assert.deepEqual(await link("superadmin@albana.com"), [{ name: "Owner", is_platform_admin: true }]);
+    assert.deepEqual(await link("superadmin@albana.com"), [{ name: "Brand Admin", is_platform_admin: true }]);
     assert.deepEqual(await link("admin3@albana.com"), [{ name: "Admin", is_platform_admin: false }]);
   });
 
@@ -79,13 +86,13 @@ describe("runSeed", () => {
     assert.deepEqual(await roleOf("admin3@albana.com"), ["Admin"]);
     await withClient((c) =>
       c.query(
-        `UPDATE user_brand_roles SET role_id = (SELECT id FROM roles WHERE name = 'Staff' AND brand_id = user_brand_roles.brand_id)
+        `UPDATE user_brand_roles SET role_id = (SELECT id FROM roles WHERE name = 'Brand User' AND brand_id = user_brand_roles.brand_id)
          WHERE user_id = (SELECT id FROM users WHERE email = 'admin3@albana.com')`,
       ),
     );
-    assert.deepEqual(await roleOf("admin3@albana.com"), ["Staff"]);
+    assert.deepEqual(await roleOf("admin3@albana.com"), ["Brand User"]);
     await runSeed();
-    assert.deepEqual(await roleOf("admin3@albana.com"), ["Staff"]);
+    assert.deepEqual(await roleOf("admin3@albana.com"), ["Brand User"]);
   });
 
   it("user dengan role NULL tidak ditautkan ke brand", async () => {

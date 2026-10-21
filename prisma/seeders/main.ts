@@ -3,7 +3,7 @@ import { ensureDefaultRoles } from "../../server/rbac/defaultRoles";
 import { OrderSeeder } from "./orderSeeder";
 import { ProductsSeeder } from "./productSeeder";
 import { RegionSeeder } from "./regionSeeder";
-import { ensureDefaultBrand, linkUsersToBrand } from "./rolePermissionSeeder";
+import { ensureDefaultBrand, ensureLegacyAdminRole, linkUsersToBrand } from "./rolePermissionSeeder";
 import { UserSeeder } from "./userSeeder";
 
 /** Jalankan seeder default. Idempoten; melempar error bila ada langkah yang gagal. */
@@ -17,7 +17,8 @@ export async function runSeed(): Promise<void> {
 
 		const brand = await ensureDefaultBrand(prisma);
 		const roles = await ensureDefaultRoles(prisma, brand.id);
-		await linkUsersToBrand(prisma, brand.id, roles);
+		const legacyAdmin = await ensureLegacyAdminRole(prisma, brand.id);
+		await linkUsersToBrand(prisma, brand.id, roles, legacyAdmin);
 
 		await RegionSeeder(prisma);
 		await OrderSeeder(prisma, brand.id);

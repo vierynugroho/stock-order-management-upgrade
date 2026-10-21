@@ -7,7 +7,7 @@ import type { AuthUser } from "@/server/http/auth";
 import { BRAND_REF_NOT_FOUND } from "@/server/http/brandRefs";
 import type { HandlerContext } from "@/server/http/handler";
 import type { BrandAccess } from "@/server/rbac/access";
-import { OWNER_ROLE_NAME, PERMISSIONS } from "@/server/rbac/catalog";
+import { BRAND_ADMIN_ROLE_NAME, PERMISSIONS } from "@/server/rbac/catalog";
 import { Prisma } from "@prisma/client";
 import { StatusCodes } from "http-status-codes";
 import type { PermissionGroup, RoleInput, RoleView } from "./model";
@@ -28,18 +28,18 @@ const sortCodes = (codes: string[]) =>
 export const notInBrand = () => ServiceResponse.failure(BRAND_REF_NOT_FOUND, null, StatusCodes.NOT_FOUND);
 const forbidden = (reason: string) => ServiceResponse.failure(`Forbidden - ${reason}`, null, StatusCodes.FORBIDDEN);
 
-/** Role Owner = role bawaan bernama OWNER_ROLE_NAME di brand. */
-export const isOwnerRole = (role: { name: string; isDefault: boolean }) => role.isDefault && role.name === OWNER_ROLE_NAME;
+/** Role Brand Admin = role bawaan bernama BRAND_ADMIN_ROLE_NAME di brand. */
+export const isBrandAdminRole = (role: { name: string; isDefault: boolean }) => role.isDefault && role.name === BRAND_ADMIN_ROLE_NAME;
 
-/** Pelaku dianggap Owner bila platform admin, atau role keanggotaannya di brand aktif adalah role Owner. */
-export async function actorIsOwner(actor: Actor): Promise<boolean> {
+/** Pelaku dianggap Brand Admin bila Superadmin (platform admin), atau role keanggotaannya di brand aktif adalah role Brand Admin. */
+export async function actorIsBrandAdmin(actor: Actor): Promise<boolean> {
 	if (actor.user.isPlatformAdmin) return true;
 	if (!actor.access.role) return false;
 	const role = await basePrisma().role.findFirst({
 		where: { id: actor.access.role.id, brandId: actor.brandId },
 		select: { name: true, isDefault: true },
 	});
-	return Boolean(role && isOwnerRole(role));
+	return Boolean(role && isBrandAdminRole(role));
 }
 
 /** Kode yang tidak dimiliki pelaku (platform admin memiliki semua kode lewat access.permissions). */
@@ -65,7 +65,7 @@ const toView = (role: RoleRow): RoleView => ({
 	id: role.id,
 	name: role.name,
 	isDefault: role.isDefault,
-	isOwner: isOwnerRole(role),
+	isBrandAdmin: isBrandAdminRole(role),
 	memberCount: role._count.userBrandRoles,
 	permissionCodes: sortCodes(role.rolePermissions.map((rp) => rp.permission.code)),
 });
@@ -163,7 +163,7 @@ class RoleService {
 	public async update(actor: Actor, id: string, input: RoleInput) {
 		const role = await findRole(actor.brandId, id);
 		if (!role) return notInBrand();
-		if (isOwnerRole(role)) return forbidden("role Owner tidak bisa diubah");
+		if (isBrandAdminRole(role)) return forbidden("role Brand Admin tidak bisa diubah");
 
 		const permissionIds = await resolvePermissionIds(actor, input.permissionCodes);
 		if (!Array.isArray(permissionIds)) return permissionIds;

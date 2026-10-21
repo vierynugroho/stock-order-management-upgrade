@@ -5,7 +5,7 @@ import type { BrandAccess } from "@/server/rbac/access";
 import { StatusCodes } from "http-status-codes";
 
 // Port dari middleware validateStock. Semantik lama "role ADMIN tidak boleh menaikkan stok" menjadi
-// "user tanpa permission shop.manage tidak boleh menaikkan stok" (Owner punya, Admin tidak).
+// "user tanpa permission shop.manage tidak boleh menaikkan stok" (Brand Admin punya, Admin tidak).
 export const validateStock = async (
 	body: Record<string, unknown>,
 	access: BrandAccess | null,

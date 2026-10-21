@@ -18,15 +18,15 @@ const CreateBrandBodySchema = z.object({
 });
 
 const BrandParamsSchema = z.object({ id: z.string({ required_error: "id wajib diisi" }).uuid("id tidak valid") });
-const AddOwnerBodySchema = AddMemberBodySchema.omit({ roleId: true });
+const AddBrandAdminBodySchema = AddMemberBodySchema.omit({ roleId: true });
 
 export const CreateBrandRequestSchema = z.object({ body: CreateBrandBodySchema });
-export const AddBrandOwnerRequestSchema = z.object({ params: BrandParamsSchema, body: AddOwnerBodySchema });
+export const AddBrandAdminRequestSchema = z.object({ params: BrandParamsSchema, body: AddBrandAdminBodySchema });
 
 export type CreateBrandInput = z.infer<typeof CreateBrandBodySchema>;
 
 /** Ambil field dari body mentah secara eksplisit (field lain dibuang). */
 export const parseCreateBrandInput = (body: unknown): CreateBrandInput => CreateBrandBodySchema.parse(body);
-export const parseAddOwnerInput = (body: unknown): NewMemberFields => AddOwnerBodySchema.parse(body);
+export const parseAddBrandAdminInput = (body: unknown): NewMemberFields => AddBrandAdminBodySchema.parse(body);
 
 export type PlatformBrandView = { id: string; name: string; slug: string; isActive: boolean; memberCount: number };

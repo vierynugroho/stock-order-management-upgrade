@@ -1,8 +1,8 @@
 import { createHandler } from "@/server/http/handler";
-import { AddBrandOwnerRequestSchema, parseAddOwnerInput } from "@/server/modules/platform/model";
+import { AddBrandAdminRequestSchema, parseAddBrandAdminInput } from "@/server/modules/platform/model";
 import { platformService } from "@/server/modules/platform/service";
 
 export const POST = createHandler<{ id: string }>(
-	{ platformAdmin: true, schema: AddBrandOwnerRequestSchema },
-	async (ctx) => platformService.addOwner(ctx.params.id, parseAddOwnerInput(ctx.body)),
+	{ platformAdmin: true, schema: AddBrandAdminRequestSchema },
+	async (ctx) => platformService.addBrandAdmin(ctx.params.id, parseAddBrandAdminInput(ctx.body)),
 );

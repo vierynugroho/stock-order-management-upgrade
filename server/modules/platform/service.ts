@@ -3,6 +3,7 @@ import { ServiceResponse } from "@/server/common/models/serviceResponse";
 import { isUniqueViolation } from "@/server/common/utils/prismaErrors";
 import { basePrisma } from "@/server/config/prisma";
 import { memberService } from "@/server/modules/member/service";
+import { BRAND_ADMIN_ROLE_NAME } from "@/server/rbac/catalog";
 import { ensureDefaultRoles, ensurePermissionCatalog } from "@/server/rbac/defaultRoles";
 import { Prisma } from "@prisma/client";
 import { StatusCodes } from "http-status-codes";
@@ -28,7 +29,7 @@ class PlatformService {
 		// Katalog permission di-upsert di luar transaksi agar transaksi hanya berisi brand + role.
 		await ensurePermissionCatalog(db);
 		try {
-			// Brand + 3 role bawaan dalam satu transaksi: bila gagal, tidak ada brand yatim.
+			// Brand + 2 role bawaan (Brand Admin, Brand User) dalam satu transaksi: bila gagal, tidak ada brand yatim.
 			const created = await db.$transaction(async (tx) => {
 				const brand = await tx.brand.create({
 					data: {
@@ -51,18 +52,18 @@ class PlatformService {
 		}
 	}
 
-	/** Tambah anggota dengan role Owner brand tersebut (role selalu Owner, tidak bisa dipilih). */
-	public async addOwner(brandId: string, input: Parameters<typeof memberService.attachWithVerifiedRole>[2]) {
+	/** Tambah anggota dengan role Brand Admin brand tersebut (role selalu Brand Admin, tidak bisa dipilih). */
+	public async addBrandAdmin(brandId: string, input: Parameters<typeof memberService.attachWithVerifiedRole>[2]) {
 		const db = basePrisma();
 		const brand = await db.brand.findUnique({ where: { id: brandId }, select: { id: true } });
 		if (!brand) return ServiceResponse.failure("Data tidak ditemukan", null, StatusCodes.NOT_FOUND);
-		const owner = await db.role.findUnique({
-			where: { brandId_name: { brandId, name: "Owner" } },
+		const brandAdmin = await db.role.findFirst({
+			where: { brandId, name: BRAND_ADMIN_ROLE_NAME, isDefault: true },
 			select: { id: true },
 		});
-		if (!owner) return ServiceResponse.failure("Data tidak ditemukan", null, StatusCodes.NOT_FOUND);
-		// Role Owner baru saja dibaca dari brand ini dan pelaku sudah dijamin platform admin (guard route).
-		return memberService.attachWithVerifiedRole(brandId, owner.id, input);
+		if (!brandAdmin) return ServiceResponse.failure("Data tidak ditemukan", null, StatusCodes.NOT_FOUND);
+		// Role Brand Admin baru saja dibaca dari brand ini dan pelaku sudah dijamin Superadmin (guard route).
+		return memberService.attachWithVerifiedRole(brandId, brandAdmin.id, input);
 	}
 }
 

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { getRouteRule, hasAccess, SETTINGS_LINKS, SETTINGS_PERMISSIONS } from "../../lib/permissions";
-import { DEFAULT_ROLES, PERMISSIONS } from "../../server/rbac/catalog";
+import { DEFAULT_ROLES, LEGACY_ADMIN_PERMISSIONS, PERMISSIONS } from "../../server/rbac/catalog";
 
 const codesOf = (name: string): string[] => {
   const role = DEFAULT_ROLES.find((r) => r.name === name);
@@ -55,25 +55,40 @@ describe("getRouteRule", () => {
 });
 
 describe("matriks role bawaan", () => {
-  const owner = ctxFor("Owner");
-  const admin = ctxFor("Admin");
+  const brandAdmin = ctxFor("Brand Admin");
+  const brandUser = ctxFor("Brand User");
+  // Role kustom warisan "Admin" (brand hasil migrasi 013), bukan role bawaan.
+  const legacyAdmin = { permissions: LEGACY_ADMIN_PERMISSIONS, isPlatformAdmin: false };
 
-  it("Owner bisa membuka semua halaman brand (bukan /platform tanpa platform admin)", () => {
-    for (const p of ["/settings", "/products/categories", "/role-access", "/report", "/products/add", "/orders/1"]) {
-      assert.equal(canOpen(p, owner), true, p);
-    }
-    assert.equal(canOpen("/platform/brands", owner), false);
-    assert.equal(canOpen("/platform/brands", ctxFor("Owner", true)), true);
+  it("role bawaan hanya Brand Admin & Brand User", () => {
+    assert.deepEqual(DEFAULT_ROLES.map((r) => r.name), ["Brand Admin", "Brand User"]);
   });
 
-  it("Admin bisa /products/add, /report, edit order, settings payment; tidak /settings, /products/categories, /role-access", () => {
+  it("Brand Admin bisa membuka semua halaman brand (bukan /platform tanpa Superadmin)", () => {
+    for (const p of ["/settings", "/products/categories", "/role-access", "/report", "/products/add", "/orders/1"]) {
+      assert.equal(canOpen(p, brandAdmin), true, p);
+    }
+    assert.equal(canOpen("/platform/brands", brandAdmin), false);
+    assert.equal(canOpen("/platform/brands", ctxFor("Brand Admin", true)), true);
+  });
+
+  it("Brand User: produk/order/customer harian; tidak /products/add, /report, /settings, /role-access, /platform", () => {
+    for (const p of ["/products", "/orders", "/orders/add", "/orders/1", "/customers"]) {
+      assert.equal(canOpen(p, brandUser), true, p);
+    }
+    for (const p of ["/products/add", "/report", "/settings", "/products/categories", "/role-access", "/platform/brands"]) {
+      assert.equal(canOpen(p, brandUser), false, p);
+    }
+  });
+
+  it("Admin (kustom warisan) bisa /products/add, /report, edit order, settings payment; tidak /settings, /products/categories, /role-access", () => {
     // Admin punya category.read (dropdown form produk) tetapi bukan izin kelola kategori.
-    assert.ok(admin.permissions.includes("category.read"));
+    assert.ok(legacyAdmin.permissions.includes("category.read"));
     for (const p of ["/products/add", "/report", "/orders/1", "/settings/payment-accounts/add", "/customers"]) {
-      assert.equal(canOpen(p, admin), true, p);
+      assert.equal(canOpen(p, legacyAdmin), true, p);
     }
     for (const p of ["/settings", "/products/categories", "/role-access", "/platform/brands"]) {
-      assert.equal(canOpen(p, admin), false, p);
+      assert.equal(canOpen(p, legacyAdmin), false, p);
     }
   });
 });

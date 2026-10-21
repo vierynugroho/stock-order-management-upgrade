@@ -2,6 +2,7 @@ import { ServiceResponse } from "@/server/common/models/serviceResponse";
 import { basePrisma } from "@/server/config/prisma";
 import { type AuthUser, signToken } from "@/server/http/auth";
 import { type BrandAccess, listBrands, resolveAccess } from "@/server/rbac/access";
+import { SUPERADMIN_ROLE_LABEL } from "@/server/rbac/catalog";
 import bcrypt from "bcrypt";
 import { StatusCodes } from "http-status-codes";
 import type { LoginType, UpdateProfileType } from "./model";
@@ -61,6 +62,7 @@ class AuthService {
 				fullname: user.fullname as string,
 				phoneNumber: user.phoneNumber,
 				isPlatformAdmin: user.isPlatformAdmin,
+				platformRole: user.isPlatformAdmin ? SUPERADMIN_ROLE_LABEL : null,
 				role: access?.role?.name ?? null,
 				permissions: access?.permissions ?? [],
 				activeBrand: access?.brand ?? null,

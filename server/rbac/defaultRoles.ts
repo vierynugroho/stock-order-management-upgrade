@@ -5,9 +5,9 @@ type Db = Prisma.TransactionClient | PrismaClient;
 export type DefaultRoleName = (typeof DEFAULT_ROLES)[number]["name"];
 
 /**
- * Pastikan role bawaan (Owner/Admin/Staff) ada di brand. Katalog permission di-upsert; Owner selalu memegang semua
- * kode (hanya menambah). Permission Admin/Staff diisi dari template HANYA saat role baru dibuat, sehingga kustomisasi
- * brand yang sudah ada tidak pernah ditimpa. Aman dipanggil berulang.
+ * Pastikan role bawaan (Brand Admin/Brand User) ada di brand. Katalog permission di-upsert; Brand Admin selalu
+ * memegang semua kode (hanya menambah). Permission Brand User diisi dari template HANYA saat role baru dibuat, sehingga
+ * kustomisasi brand yang sudah ada tidak pernah ditimpa. Aman dipanggil berulang.
  */
 export async function ensurePermissionCatalog(db: Db): Promise<void> {
 	const existing = await db.permission.findMany({ select: { code: true, resource: true, action: true, description: true } });
@@ -44,10 +44,10 @@ export async function ensureDefaultRoles(
 			select: { id: true },
 		});
 		const role = existing ?? (await db.role.create({ data: { brandId, name, isDefault: true }, select: { id: true } }));
-		const isOwner = allowed === "ALL";
-		// Owner: selalu lengkap (hanya menambah). Admin/Staff: template hanya saat role baru dibuat.
-		if (isOwner || !existing) {
-			const codes: readonly string[] = isOwner ? PERMISSIONS.map((p) => p.code) : allowed;
+		const isBrandAdmin = allowed === "ALL";
+		// Brand Admin: selalu lengkap (hanya menambah). Brand User: template hanya saat role baru dibuat.
+		if (isBrandAdmin || !existing) {
+			const codes: readonly string[] = isBrandAdmin ? PERMISSIONS.map((p) => p.code) : allowed;
 			const permissionIds = codes.map((code) => {
 				const id = idByCode.get(code);
 				if (!id) throw new Error(`Permission tidak ditemukan: ${code}`);

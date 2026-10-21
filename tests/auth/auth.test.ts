@@ -79,6 +79,7 @@ describe("auth brand-aware + guard permission", () => {
     assert.equal(me.id, adminId);
     assert.equal(me.email, ADMIN.email);
     assert.equal(me.isPlatformAdmin, false);
+    assert.equal(me.platformRole, null);
     assert.equal(me.role, "Admin");
     assert.ok(me.permissions.includes("order.read"));
     assert.ok(!me.permissions.includes("role.manage"));
@@ -188,8 +189,20 @@ describe("auth brand-aware + guard permission", () => {
     assert.equal(cur.status, 200);
     const me = cur.body.responseObject;
     assert.equal(me.isPlatformAdmin, true);
+    assert.equal(me.platformRole, "Superadmin");
     assert.equal(me.permissions.length, PERMISSIONS.length);
     assert.equal(me.role, null); // bukan anggota brand B
+
+    // Di brand default superadmin adalah anggota dengan role Brand Admin.
+    const back = await call(switchBrandRoute.POST, {
+      url: "/api/auth/switch-brand",
+      token: saToken,
+      json: { brandId: defaultBrandId },
+    });
+    assert.equal(back.status, 200);
+    const home = await call(currentRoute.GET, { url: "/api/auth/current", token: back.body.responseObject.token });
+    assert.equal(home.body.responseObject.platformRole, "Superadmin");
+    assert.equal(home.body.responseObject.role, "Brand Admin");
     assert.equal(me.activeBrand.id, brandB);
     // platform admin melihat semua brand aktif
     assert.ok(me.brands.some((b: { id: string }) => b.id === brandB));

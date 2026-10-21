@@ -1,5 +1,5 @@
 // Test API anggota brand: tambah (user baru / user lama), ganti role, keluarkan; batas pemberian hak (permission
-// pelaku, role Owner hanya oleh Owner/platform admin), larangan aksi ke diri sendiri, minimal satu Owner, dan
+// pelaku, role Brand Admin hanya oleh Brand Admin/Superadmin), larangan aksi ke diri sendiri, minimal satu Brand Admin, dan
 // perubahan akses yang langsung berlaku pada request berikutnya dengan token yang sama.
 import "../helpers/testEnv";
 import assert from "node:assert/strict";
@@ -27,8 +27,8 @@ let ownerId: string;
 let ownerToken: string;
 let adminToken: string;
 let platformToken: string; // platform admin yang bukan anggota brand
-let recruiterToken: string; // role kustom berisi user.invite (bukan Owner)
-let deputyToken: string; // role kustom berisi SEMUA permission (bukan Owner)
+let recruiterToken: string; // role kustom berisi user.invite (bukan Brand Admin)
+let deputyToken: string; // role kustom berisi SEMUA permission (bukan Brand Admin)
 let roleIds: Record<string, string>;
 let kasirRoleId: string;
 let kasirUserId: string;
@@ -111,7 +111,7 @@ describe("API anggota brand", () => {
     const owner = list.find((m) => m.userId === ownerId);
     assert.ok(owner);
     assert.deepEqual(Object.keys(owner).sort(), ["email", "fullname", "phoneNumber", "role", "userId"]);
-    assert.deepEqual(owner.role, { id: roleIds.Owner, name: "Owner" });
+    assert.deepEqual(owner.role, { id: roleIds["Brand Admin"], name: "Brand Admin" });
     assert.ok(!list.some((m) => m.userId === outsiderId), "anggota brand lain tidak ikut");
     assert.equal(list.filter((m) => m.role.name === "Admin").length, 10);
     assert.ok(!JSON.stringify(list).includes("password"));
@@ -153,7 +153,7 @@ describe("API anggota brand", () => {
       const res = await call(membersRoute.POST, {
         url: "/api/members",
         token: ownerToken,
-        json: { email, password, roleId: roleIds.Staff },
+        json: { email, password, roleId: roleIds["Brand User"] },
       });
       assert.equal(res.status, 201, JSON.stringify(res.body));
       assert.equal(res.body.responseObject.userId, user.id);
@@ -173,7 +173,7 @@ describe("API anggota brand", () => {
     assert.equal(res.body.message, NOT_IN_BRAND);
   });
 
-  it("Owner menambah kasir1 (baru) dengan role Kasir → 201; login berhasil, permissions = kode Kasir", async () => {
+  it("Brand Admin menambah kasir1 (baru) dengan role Kasir → 201; login berhasil, permissions = kode Kasir", async () => {
     const res = await call(membersRoute.POST, {
       url: "/api/members",
       token: ownerToken,
@@ -221,7 +221,7 @@ describe("API anggota brand", () => {
     const res = await call(membersRoute.POST, {
       url: "/api/members",
       token: ownerToken,
-      json: { email: "lama@test.local", fullname: "Nama Baru", password: "password-baru", roleId: roleIds.Staff },
+      json: { email: "lama@test.local", fullname: "Nama Baru", password: "password-baru", roleId: roleIds["Brand User"] },
     });
     assert.equal(res.status, 201, JSON.stringify(res.body));
     assert.equal(res.body.responseObject.userId, userB.id);
@@ -229,10 +229,10 @@ describe("API anggota brand", () => {
     const after = await base.user.findUniqueOrThrow({ where: { id: userB.id } });
     assert.equal(after.fullname, "Nama Lama");
     assert.ok(await bcrypt.compare("password-lama", after.password ?? ""));
-    assert.equal((await membership(userB.id))?.roleId, roleIds.Staff);
+    assert.equal((await membership(userB.id))?.roleId, roleIds["Brand User"]);
   });
 
-  it("Perekrut (user.invite, bukan Owner) memberi role berisi permission yang tidak ia miliki → 403", async () => {
+  it("Perekrut (user.invite, bukan Brand Admin) memberi role berisi permission yang tidak ia miliki → 403", async () => {
     const res = await call(membersRoute.POST, {
       url: "/api/members",
       token: recruiterToken,
@@ -252,59 +252,63 @@ describe("API anggota brand", () => {
     assert.equal(res.status, 201);
   });
 
-  it("Perekrut memberi role Owner ke kasir1 → 403", async () => {
-    const res = await put(kasirUserId, recruiterToken, { roleId: roleIds.Owner });
+  it("Perekrut memberi role Brand Admin ke kasir1 → 403", async () => {
+    const res = await put(kasirUserId, recruiterToken, { roleId: roleIds["Brand Admin"] });
     assert.equal(res.status, 403);
     assert.match(res.body.message, /^Forbidden - /);
     assert.equal((await membership(kasirUserId))?.roleId, kasirRoleId);
   });
 
-  it("Wakil (semua permission, bukan Owner) memberi role Owner → 403; mencabut Owner → 403", async () => {
-    const grant = await put(kasirUserId, deputyToken, { roleId: roleIds.Owner });
+  it("Wakil (semua permission, bukan Brand Admin) memberi role Brand Admin → 403; mencabut Brand Admin → 403", async () => {
+    const grant = await put(kasirUserId, deputyToken, { roleId: roleIds["Brand Admin"] });
     assert.equal(grant.status, 403);
-    assert.match(grant.body.message, /^Forbidden - .*Owner/);
+    assert.equal(
+      grant.body.message,
+      "Forbidden - hanya Brand Admin atau Superadmin yang dapat memberikan/mencabut role Brand Admin",
+    );
     const add = await call(membersRoute.POST, {
       url: "/api/members",
       token: deputyToken,
-      json: { email: "owner-baru@test.local", fullname: "Owner Baru", password: "panjang-sekali", roleId: roleIds.Owner },
+      json: { email: "owner-baru@test.local", fullname: "Brand Admin Baru", password: "panjang-sekali", roleId: roleIds["Brand Admin"] },
     });
     assert.equal(add.status, 403);
     const revoke = await put(ownerId, deputyToken, { roleId: roleIds.Admin });
     assert.equal(revoke.status, 403);
     const remove = await del(ownerId, deputyToken);
     assert.equal(remove.status, 403);
-    assert.equal((await membership(ownerId))?.roleId, roleIds.Owner);
+    assert.equal((await membership(ownerId))?.roleId, roleIds["Brand Admin"]);
   });
 
-  // ---------------------------------------------------------------- self & last owner
-  it("Owner mengeluarkan dirinya → 403; mengganti role dirinya → 403", async () => {
+  // ---------------------------------------------------------------- self & last Brand Admin
+  it("Brand Admin mengeluarkan dirinya → 403; mengganti role dirinya → 403", async () => {
     const res = await del(ownerId, ownerToken);
     assert.equal(res.status, 403);
     assert.match(res.body.message, /^Forbidden - /);
     const change = await put(ownerId, ownerToken, { roleId: roleIds.Admin });
     assert.equal(change.status, 403);
-    assert.equal((await membership(ownerId))?.roleId, roleIds.Owner);
+    assert.equal((await membership(ownerId))?.roleId, roleIds["Brand Admin"]);
   });
 
-  it("Owner terakhir diturunkan ke Admin / dikeluarkan oleh platform admin → 400", async () => {
+  it("Brand Admin terakhir diturunkan ke Admin / dikeluarkan oleh Superadmin → 400", async () => {
     const demote = await put(ownerId, platformToken, { roleId: roleIds.Admin });
     assert.equal(demote.status, 400);
+    assert.equal(demote.body.message, "Brand minimal harus memiliki satu Brand Admin");
     const remove = await del(ownerId, platformToken);
     assert.equal(remove.status, 400);
-    assert.equal((await membership(ownerId))?.roleId, roleIds.Owner);
+    assert.equal((await membership(ownerId))?.roleId, roleIds["Brand Admin"]);
   });
 
-  it("dua Owner: Owner lain boleh diturunkan (Owner baru oleh Owner, dicabut oleh platform admin)", async () => {
-    const promote = await put(kasirUserId, ownerToken, { roleId: roleIds.Owner });
+  it("dua Brand Admin: Brand Admin lain boleh diturunkan (Brand Admin baru oleh Brand Admin, dicabut oleh Superadmin)", async () => {
+    const promote = await put(kasirUserId, ownerToken, { roleId: roleIds["Brand Admin"] });
     assert.equal(promote.status, 200, JSON.stringify(promote.body));
-    assert.deepEqual(promote.body.responseObject.role, { id: roleIds.Owner, name: "Owner" });
+    assert.deepEqual(promote.body.responseObject.role, { id: roleIds["Brand Admin"], name: "Brand Admin" });
     const back = await put(kasirUserId, platformToken, { roleId: kasirRoleId });
     assert.equal(back.status, 200);
     assert.equal((await membership(kasirUserId))?.roleId, kasirRoleId);
   });
 
   it("anggota brand lain → 404 di PUT/DELETE", async () => {
-    const res = await put(outsiderId, ownerToken, { roleId: roleIds.Staff });
+    const res = await put(outsiderId, ownerToken, { roleId: roleIds["Brand User"] });
     assert.equal(res.status, 404);
     assert.equal(res.body.message, NOT_IN_BRAND);
     const rm = await del(outsiderId, ownerToken);
@@ -313,15 +317,15 @@ describe("API anggota brand", () => {
   });
 
   // ---------------------------------------------------------------- akses langsung berlaku
-  it("kasir1 GET /api/customers → 403; ganti role ke Staff → 200 dengan token yang sama", async () => {
+  it("kasir1 GET /api/customers → 403; ganti role ke Brand User → 200 dengan token yang sama", async () => {
     const denied = await call(customersRoute.GET, { url: "/api/customers", token: kasirToken });
     assert.equal(denied.status, 403);
-    const res = await put(kasirUserId, ownerToken, { roleId: roleIds.Staff, userId: ownerId, brandId: brandB });
+    const res = await put(kasirUserId, ownerToken, { roleId: roleIds["Brand User"], userId: ownerId, brandId: brandB });
     assert.equal(res.status, 200, JSON.stringify(res.body));
-    assert.deepEqual(res.body.responseObject.role, { id: roleIds.Staff, name: "Staff" });
+    assert.deepEqual(res.body.responseObject.role, { id: roleIds["Brand User"], name: "Brand User" });
     const allowed = await call(customersRoute.GET, { url: "/api/customers", token: kasirToken });
     assert.equal(allowed.status, 200);
-    assert.equal((await membership(ownerId))?.roleId, roleIds.Owner);
+    assert.equal((await membership(ownerId))?.roleId, roleIds["Brand Admin"]);
   });
 
   it("DELETE kasir1 → request berikutnya kasir1 ke GET /api/orders 403 tanpa login ulang; user tetap ada", async () => {
@@ -359,19 +363,19 @@ describe("API anggota brand", () => {
     assert.equal(isUniqueViolation(emailErr, "email"), true);
     const admin = await base.user.findUniqueOrThrow({ where: { email: ADMIN.email } });
     const linkErr = await base.userBrandRole
-      .create({ data: { userId: admin.id, brandId, roleId: roleIds.Staff } })
+      .create({ data: { userId: admin.id, brandId, roleId: roleIds["Brand User"] } })
       .catch((e: unknown) => e);
     assert.equal(isUniqueViolation(linkErr), true);
     assert.equal(isUniqueViolation(linkErr, "email"), false);
   });
 
-  it("dua penurunan Owner paralel (dua Owner) → tepat satu sukses, satu 400; brand tetap punya Owner", async () => {
+  it("dua penurunan Brand Admin paralel (dua Brand Admin) → tepat satu sukses, satu 400; brand tetap punya Brand Admin", async () => {
     const base = basePrisma();
     const second = await base.user.create({
       data: {
         email: "owner-kedua@test.local",
-        fullname: "Owner Kedua",
-        userBrandRoles: { create: { brandId, roleId: roleIds.Owner } },
+        fullname: "Brand Admin Kedua",
+        userBrandRoles: { create: { brandId, roleId: roleIds["Brand Admin"] } },
       },
     });
     try {
@@ -381,20 +385,20 @@ describe("API anggota brand", () => {
       ]);
       const statuses = results.map((r) => r.status).sort();
       assert.deepEqual(statuses, [200, 400], JSON.stringify(results.map((r) => r.body)));
-      assert.equal(results.find((r) => r.status === 400)?.body.message, "Brand minimal harus memiliki satu Owner");
-      assert.equal(await base.userBrandRole.count({ where: { brandId, roleId: roleIds.Owner } }), 1);
+      assert.equal(results.find((r) => r.status === 400)?.body.message, "Brand minimal harus memiliki satu Brand Admin");
+      assert.equal(await base.userBrandRole.count({ where: { brandId, roleId: roleIds["Brand Admin"] } }), 1);
     } finally {
-      // Pulihkan: superadmin kembali Owner, fixture dihapus.
+      // Pulihkan: superadmin kembali Brand Admin, fixture dihapus.
       await base.userBrandRole.update({
         where: { userId_brandId: { userId: ownerId, brandId } },
-        data: { roleId: roleIds.Owner },
+        data: { roleId: roleIds["Brand Admin"] },
       });
       await base.user.delete({ where: { id: second.id } });
     }
   });
 
   it("dua POST member paralel dengan email baru yang sama → satu 201, satu 409, tanpa 500", async () => {
-    const json = { email: "paralel@test.local", fullname: "Paralel", password: "panjang-sekali", roleId: roleIds.Staff };
+    const json = { email: "paralel@test.local", fullname: "Paralel", password: "panjang-sekali", roleId: roleIds["Brand User"] };
     const results = await Promise.all([
       call(membersRoute.POST, { url: "/api/members", token: ownerToken, json }),
       call(membersRoute.POST, { url: "/api/members", token: ownerToken, json }),

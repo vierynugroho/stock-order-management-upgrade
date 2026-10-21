@@ -1,3 +1,4 @@
+import { scalarOnly } from "@/server/http/brandRefs";
 import { ServiceResponse } from "@/server/common/models/serviceResponse";
 import { prismaClient, withBrand } from "@/server/config/prisma";
 import { logger } from "@/server/common/utils/logger";
@@ -35,7 +36,7 @@ class DeliveryPlaceService {
 	public create = async (data: CreateDeliveryPlaceType["body"]) => {
 		try {
 			const result = await prismaClient().deliveryPlace.create({
-				data: withBrand(data),
+				data: withBrand(scalarOnly("DeliveryPlace", data)),
 			});
 
 			return ServiceResponse.success("Berhasil membuat data asal pengiriman", result, StatusCodes.CREATED);
@@ -58,7 +59,7 @@ class DeliveryPlaceService {
 			const result = await prismaClient().deliveryPlace.update({
 				where: { id },
 				data: {
-					...data,
+					...scalarOnly("DeliveryPlace", data),
 					updatedAt: new Date(),
 				},
 			});

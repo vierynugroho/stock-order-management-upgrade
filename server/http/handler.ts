@@ -1,7 +1,6 @@
 import { ServiceResponse } from "@/server/common/models/serviceResponse";
 import { type BrandAccess, resolveAccess } from "@/server/rbac/access";
 import type { PermissionCode } from "@/server/rbac/catalog";
-import type { Roles } from "@prisma/client";
 import { StatusCodes } from "http-status-codes";
 import type { NextRequest } from "next/server";
 import type { ZodError, ZodSchema } from "zod/v3";
@@ -34,11 +33,6 @@ interface HandlerOptions<P extends Params> {
 	permission?: PermissionCode;
 	// Wajib login sebagai platform admin.
 	platformAdmin?: true;
-	/**
-	 * @deprecated Diganti `permission` (dihapus di Task 6). Sementara ini berarti: login + brand aktif + anggota
-	 * brand tersebut, tanpa cek kode permission. Isi array diabaikan.
-	 */
-	roles?: Roles[];
 	// Pengganti validateRequest(schema), divalidasi terhadap { body, query, params }
 	schema?: ZodSchema;
 	// Pengganti parseNestedBody untuk form-data dengan key bersarang
@@ -75,7 +69,7 @@ export const createHandler = <P extends Params = Params>(
 			const params = ((await context?.params) ?? {}) as P;
 			const query = parseQuery(req.nextUrl.searchParams);
 
-			const needsBrand = Boolean(options.permission || options.roles);
+			const needsBrand = Boolean(options.permission);
 			const needsAuth = needsBrand || Boolean(options.auth || options.platformAdmin);
 
 			let user: AuthUser | undefined;

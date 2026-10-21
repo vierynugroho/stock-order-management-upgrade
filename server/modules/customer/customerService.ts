@@ -1,3 +1,4 @@
+import { scalarOnly } from "@/server/http/brandRefs";
 import { URLSearchParams } from "node:url";
 import { ServiceResponse } from "@/server/common/models/serviceResponse";
 import { exportData } from "@/server/common/utils/dataExporter";
@@ -203,7 +204,7 @@ export class CustomerService {
         req.postalCode,
       );
       const response = await prismaClient().customer.create({
-        data: withBrand({ ...req, destinationId }),
+        data: withBrand(scalarOnly("Customer", { ...req, destinationId })),
       });
 
       return ServiceResponse.success(
@@ -241,7 +242,7 @@ export class CustomerService {
 
       const response = await prismaClient().customer.update({
         where: { id: customerId },
-        data: req as Prisma.CustomerUpdateInput,
+        data: scalarOnly("Customer", req) as Prisma.CustomerUpdateInput,
       });
 
       return ServiceResponse.success(

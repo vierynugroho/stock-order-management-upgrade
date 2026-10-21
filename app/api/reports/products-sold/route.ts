@@ -1,8 +1,7 @@
 import { createHandler } from "@/server/http/handler";
-import { ADMIN_ROLES } from "@/server/http/roles";
 import { reportService } from "@/server/modules/report/service";
 
-export const GET = createHandler({ roles: ADMIN_ROLES }, async ({ query }) => {
+export const GET = createHandler({ permission: "report.products-sold.view" }, async ({ query }) => {
 	const { startDate, endDate, month, year, week } = query;
 
 	return reportService.summaryProductsSold({

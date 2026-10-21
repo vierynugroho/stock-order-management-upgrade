@@ -1,3 +1,4 @@
+import { scalarOnly } from "@/server/http/brandRefs";
 import { ServiceResponse } from "@/server/common/models/serviceResponse";
 import { prismaClient, withBrand } from "@/server/config/prisma";
 import { StatusCodes } from "http-status-codes";
@@ -34,7 +35,7 @@ class CategoryService {
 				return ServiceResponse.failure("Category is exist", null, StatusCodes.BAD_REQUEST);
 			}
 
-			const newCategory = await prismaClient().category.create({ data: withBrand({ ...req }) });
+			const newCategory = await prismaClient().category.create({ data: withBrand(scalarOnly("Category", { ...req })) });
 
 			return ServiceResponse.success("Category retrieved successfully", newCategory, StatusCodes.CREATED);
 		} catch (ex) {
@@ -49,7 +50,7 @@ class CategoryService {
 				return ServiceResponse.failure("Category is exist", null, StatusCodes.BAD_REQUEST);
 			}
 
-			const newCategory = await prismaClient().category.update({ data: { ...req }, where: { id } });
+			const newCategory = await prismaClient().category.update({ data: scalarOnly("Category", { ...req }), where: { id } });
 
 			return ServiceResponse.success("Category retrieved successfully", newCategory, StatusCodes.CREATED);
 		} catch (ex) {

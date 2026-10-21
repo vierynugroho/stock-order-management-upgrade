@@ -1,3 +1,4 @@
+import { scalarOnly } from "@/server/http/brandRefs";
 import { ServiceResponse } from "@/server/common/models/serviceResponse";
 import { prismaClient, withBrand } from "@/server/config/prisma";
 import { StatusCodes } from "http-status-codes";
@@ -52,7 +53,7 @@ class SalesChannelService {
 				return ServiceResponse.failure("Sales channel already exist", null, StatusCodes.BAD_REQUEST);
 			}
 
-			await prismaClient().salesChannel.create({ data: withBrand(req) });
+			await prismaClient().salesChannel.create({ data: withBrand(scalarOnly("SalesChannel", req)) });
 
 			return ServiceResponse.success("Sales channel created successfully", null, StatusCodes.CREATED);
 		} catch (ex) {
@@ -76,7 +77,7 @@ class SalesChannelService {
 				return ServiceResponse.failure("Sales channel not found", null, StatusCodes.NOT_FOUND);
 			}
 
-			await prismaClient().salesChannel.update({ where: { id: salesChannelId }, data: req });
+			await prismaClient().salesChannel.update({ where: { id: salesChannelId }, data: scalarOnly("SalesChannel", req) });
 
 			return ServiceResponse.success("Sales channel updated successfully", null, StatusCodes.OK);
 		} catch (ex) {

@@ -1,5 +1,6 @@
 import { ServiceResponse } from "@/server/common/models/serviceResponse";
 import { prismaClient } from "@/server/config/prisma";
+import { requireBrandId } from "@/server/http/context";
 import { logger } from "@/server/common/utils/logger";
 import { StatusCodes } from "http-status-codes";
 import { type PaymentStatus, Prisma } from "@prisma/client";
@@ -16,6 +17,8 @@ interface IReportParams {
 
 class ReportService {
   public summaryExpenses = async (params: IReportParams) => {
+    // Laporan tidak pernah berjalan tanpa brand aktif (raw SQL tidak ter-scope extension Prisma).
+    requireBrandId();
     try {
       const { startDate, endDate, month, year, week } = params;
 
@@ -155,6 +158,8 @@ class ReportService {
   };
 
   public summaryOrders = async (params: IReportParams) => {
+    // Laporan tidak pernah berjalan tanpa brand aktif (raw SQL tidak ter-scope extension Prisma).
+    const brandId = requireBrandId();
     try {
       const { startDate, endDate, month, year, week } = params;
 
@@ -270,6 +275,7 @@ class ReportService {
               : "TRUE",
           ])}
 					AND ${Prisma.sql([where.createdAt?.lte ? `o.created_at <= '${where.createdAt.lte.toISOString()}'` : "TRUE"])}
+					AND o.brand_id = ${brandId}::uuid
 				` as Promise<[{ total_amount: number | null }]>,
         prismaClient().order.count({
           where: where as Prisma.OrderWhereInput,
@@ -527,6 +533,8 @@ class ReportService {
   };
 
   public summaryProducts = async (params: IReportParams) => {
+    // Laporan tidak pernah berjalan tanpa brand aktif (raw SQL tidak ter-scope extension Prisma).
+    requireBrandId();
     try {
       const { startDate, endDate, month, year, week } = params;
 
@@ -673,6 +681,8 @@ class ReportService {
   };
 
   public summaryTransaction = async (params: IReportParams) => {
+    // Laporan tidak pernah berjalan tanpa brand aktif (raw SQL tidak ter-scope extension Prisma).
+    const brandId = requireBrandId();
     try {
       const { startDate, endDate, month, year, week } = params;
 
@@ -787,6 +797,7 @@ class ReportService {
 				JOIN order_details od ON o.id = od.order_id
 				WHERE ${Prisma.sql([where.createdAt?.gte ? `o.created_at >= '${where.createdAt.gte.toISOString()}'` : "TRUE"])}
 				AND ${Prisma.sql([where.createdAt?.lte ? `o.created_at <= '${where.createdAt.lte.toISOString()}'` : "TRUE"])}
+				AND o.brand_id = ${brandId}::uuid
 			`) as [{ total_amount: number | null }];
 
       const count = await prismaClient().order.count({
@@ -1074,6 +1085,8 @@ class ReportService {
   };
 
   public summaryPaymentsTransactions = async (params: IReportParams) => {
+    // Laporan tidak pernah berjalan tanpa brand aktif (raw SQL tidak ter-scope extension Prisma).
+    requireBrandId();
     try {
       const { startDate, endDate, month, year, week } = params;
 
@@ -1273,6 +1286,8 @@ class ReportService {
   };
 
   public summaryProductsSold = async (params: IReportParams) => {
+    // Laporan tidak pernah berjalan tanpa brand aktif (raw SQL tidak ter-scope extension Prisma).
+    requireBrandId();
     try {
       const { startDate, endDate, month, year, week } = params;
 

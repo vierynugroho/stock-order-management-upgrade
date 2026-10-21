@@ -1,3 +1,4 @@
+import { scalarOnly } from "@/server/http/brandRefs";
 import { ServiceResponse } from "@/server/common/models/serviceResponse";
 import { exportData } from "@/server/common/utils/dataExporter";
 import { importData } from "@/server/common/utils/dataImporter";
@@ -28,7 +29,7 @@ class ExpenseService {
 
       const result = await prismaClient().expense.create({
         data: withBrand({
-          ...data,
+          ...scalarOnly("Expense", data),
           expenseDate,
           totalPrice,
         }),
@@ -64,7 +65,7 @@ class ExpenseService {
       const updatedExpense = await prismaClient().expense.update({
         where: { id },
         data: {
-          ...data,
+          ...scalarOnly("Expense", data),
           expenseDate,
           totalPrice,
           updatedAt: new Date(),

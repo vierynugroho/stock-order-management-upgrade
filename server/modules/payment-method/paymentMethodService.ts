@@ -1,3 +1,4 @@
+import { scalarOnly } from "@/server/http/brandRefs";
 import { ServiceResponse } from "@/server/common/models/serviceResponse";
 import { prismaClient, withBrand } from "@/server/config/prisma";
 import { StatusCodes } from "http-status-codes";
@@ -55,7 +56,7 @@ class PaymentMethodService {
 				return ServiceResponse.failure("Payment method already exist", null, StatusCodes.BAD_REQUEST);
 			}
 
-			await prismaClient().paymentMethod.create({ data: withBrand(req) });
+			await prismaClient().paymentMethod.create({ data: withBrand(scalarOnly("PaymentMethod", req)) });
 
 			return ServiceResponse.success("Payment method created successfully", null, StatusCodes.CREATED);
 		} catch (ex) {
@@ -77,7 +78,7 @@ class PaymentMethodService {
 
 			await prismaClient().paymentMethod.update({
 				where: { id: paymentMethodId },
-				data: req,
+				data: scalarOnly("PaymentMethod", req),
 			});
 
 			return ServiceResponse.success("Payment method updated successfully", null, StatusCodes.OK);

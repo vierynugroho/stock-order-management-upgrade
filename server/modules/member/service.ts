@@ -13,7 +13,7 @@ import {
 import { Prisma } from "@prisma/client";
 import bcrypt from "bcrypt";
 import { StatusCodes } from "http-status-codes";
-import type { AddMemberInput, MemberView } from "./model";
+import type { AddMemberInput, MemberView, NewMemberFields } from "./model";
 
 const BCRYPT_COST = 10;
 
@@ -102,6 +102,11 @@ class MemberService {
 		const denied = await checkAssignable(actor, role);
 		if (denied) return denied;
 
+		return this.attach(actor.brandId, role.id, input);
+	}
+
+	/** Tautkan (user lama) atau buat (user baru) anggota ke brand dengan role tertentu; role sudah diverifikasi pemanggil. */
+	public async attach(brandId: string, roleId: string, input: NewMemberFields) {
 		const db = basePrisma();
 		const existing = await db.user.findUnique({ where: { email: input.email }, select: { id: true } });
 
@@ -109,12 +114,12 @@ class MemberService {
 			if (existing) {
 				// User lama: hanya ditautkan. Password & profilnya tidak pernah diubah lewat endpoint ini.
 				const linked = await db.userBrandRole.findUnique({
-					where: { userId_brandId: { userId: existing.id, brandId: actor.brandId } },
+					where: { userId_brandId: { userId: existing.id, brandId } },
 					select: { id: true },
 				});
 				if (linked) return alreadyMember();
 				const member = await db.userBrandRole.create({
-					data: { userId: existing.id, brandId: actor.brandId, roleId: role.id },
+					data: { userId: existing.id, brandId, roleId },
 					select: memberSelect,
 				});
 				return ServiceResponse.success("Anggota berhasil ditambahkan", toView(member), StatusCodes.CREATED);
@@ -140,7 +145,7 @@ class MemberService {
 					select: { id: true },
 				});
 				return tx.userBrandRole.create({
-					data: { userId: user.id, brandId: actor.brandId, roleId: role.id },
+					data: { userId: user.id, brandId, roleId },
 					select: memberSelect,
 				});
 			});

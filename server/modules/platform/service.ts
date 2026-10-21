@@ -1,0 +1,66 @@
+// Manajemen brand level platform (hanya platform admin). Bukan brand-scoped: selalu basePrisma().
+import { ServiceResponse } from "@/server/common/models/serviceResponse";
+import { basePrisma } from "@/server/config/prisma";
+import { memberService } from "@/server/modules/member/service";
+import { ensureDefaultRoles } from "@/server/rbac/defaultRoles";
+import { Prisma } from "@prisma/client";
+import { StatusCodes } from "http-status-codes";
+import type { CreateBrandInput, PlatformBrandView } from "./model";
+
+const slugTaken = () => ServiceResponse.failure("Slug brand sudah digunakan", null, StatusCodes.CONFLICT);
+const isUniqueViolation = (error: unknown) =>
+	error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
+
+const brandSelect = { id: true, name: true, slug: true, isActive: true } satisfies Prisma.BrandSelect;
+
+class PlatformService {
+	public async listBrands() {
+		const brands = await basePrisma().brand.findMany({
+			select: { ...brandSelect, _count: { select: { userBrandRoles: true } } },
+			orderBy: [{ createdAt: "asc" }, { slug: "asc" }],
+		});
+		const view: PlatformBrandView[] = brands.map(({ _count, ...b }) => ({ ...b, memberCount: _count.userBrandRoles }));
+		return ServiceResponse.success("Berhasil mengambil daftar brand", view);
+	}
+
+	public async createBrand(input: CreateBrandInput) {
+		const db = basePrisma();
+		if (await db.brand.findUnique({ where: { slug: input.slug }, select: { id: true } })) return slugTaken();
+		try {
+			// Brand + 3 role bawaan dalam satu transaksi: bila gagal, tidak ada brand yatim.
+			const created = await db.$transaction(async (tx) => {
+				const brand = await tx.brand.create({
+					data: {
+						name: input.name,
+						slug: input.slug,
+						email: input.email ?? null,
+						phoneNumber: input.phoneNumber ?? null,
+						address: input.address ?? null,
+					},
+					select: brandSelect,
+				});
+				const roles = await ensureDefaultRoles(tx, brand.id);
+				return { ...brand, memberCount: 0, roles: Object.entries(roles).map(([name, r]) => ({ id: r.id, name })) };
+			});
+			return ServiceResponse.success("Brand berhasil dibuat", created, StatusCodes.CREATED);
+		} catch (error) {
+			if (isUniqueViolation(error)) return slugTaken();
+			throw error;
+		}
+	}
+
+	/** Tambah anggota dengan role Owner brand tersebut (role selalu Owner, tidak bisa dipilih). */
+	public async addOwner(brandId: string, input: Parameters<typeof memberService.attach>[2]) {
+		const db = basePrisma();
+		const brand = await db.brand.findUnique({ where: { id: brandId }, select: { id: true } });
+		if (!brand) return ServiceResponse.failure("Data tidak ditemukan", null, StatusCodes.NOT_FOUND);
+		const owner = await db.role.findUnique({
+			where: { brandId_name: { brandId, name: "Owner" } },
+			select: { id: true },
+		});
+		if (!owner) return ServiceResponse.failure("Data tidak ditemukan", null, StatusCodes.NOT_FOUND);
+		return memberService.attach(brandId, owner.id, input);
+	}
+}
+
+export const platformService = new PlatformService();

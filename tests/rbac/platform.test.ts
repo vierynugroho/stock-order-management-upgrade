@@ -1,0 +1,125 @@
+// Test API platform brand: hanya platform admin; buat brand + 3 role bawaan (satu transaksi), slug unik,
+// tambah Owner (user baru / lama) yang langsung bisa bekerja di brand barunya.
+import "../helpers/testEnv";
+import assert from "node:assert/strict";
+import { after, before, describe, it } from "node:test";
+import * as categoriesRoute from "../../app/api/categories/route";
+import * as brandsRoute from "../../app/api/platform/brands/route";
+import * as brandMembersRoute from "../../app/api/platform/brands/[id]/members/route";
+import { basePrisma } from "../../server/config/prisma";
+import { migrateTestDb } from "../helpers/db";
+import { call, loginAs } from "../helpers/http";
+
+const SUPERADMIN = { email: "superadmin@albana.com", password: "superadmin-albana-clodi-250425" };
+const ADMIN = { email: "admin1@albana.com", password: "admin-albana-clodi-123" };
+const FORBIDDEN = "Forbidden - hanya platform admin";
+
+let adminToken: string;
+let superToken: string;
+let brandCId: string;
+
+const createBrand = (token: string, json: unknown) =>
+  call(brandsRoute.POST, { url: "/api/platform/brands", method: "POST", token, json });
+const addOwner = (id: string, token: string, json: unknown) =>
+  call(brandMembersRoute.POST, { url: `/api/platform/brands/${id}/members`, method: "POST", token, params: { id }, json });
+
+describe("API platform brand", () => {
+  before(async () => {
+    await migrateTestDb();
+    const { runSeed } = await import("../../prisma/seeders/main");
+    await runSeed();
+    adminToken = await loginAs(ADMIN.email, ADMIN.password);
+    superToken = await loginAs(SUPERADMIN.email, SUPERADMIN.password);
+  });
+  after(async () => {
+    await basePrisma().$disconnect();
+  });
+
+  it("bukan platform admin → 403 di semua endpoint", async () => {
+    const list = await call(brandsRoute.GET, { url: "/api/platform/brands", token: adminToken });
+    assert.equal(list.status, 403);
+    assert.equal(list.body.message, FORBIDDEN);
+    const create = await createBrand(adminToken, { name: "X", slug: "x" });
+    assert.equal(create.status, 403);
+    assert.equal(create.body.message, FORBIDDEN);
+    const owner = await addOwner("00000000-0000-4000-8000-000000000000", adminToken, { email: "a@b.co" });
+    assert.equal(owner.status, 403);
+    assert.equal(owner.body.message, FORBIDDEN);
+    assert.equal((await call(brandsRoute.GET, { url: "/api/platform/brands" })).status, 401);
+  });
+
+  it("superadmin membuat brand-c → 201 dengan role Owner/Admin/Staff", async () => {
+    const res = await createBrand(superToken, { name: "Brand C", slug: "brand-c", email: "c@brand.test", phoneNumber: "0812", address: "Jl. C" });
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    brandCId = res.body.responseObject.id;
+    const roles = await basePrisma().role.findMany({ where: { brandId: brandCId }, select: { name: true, isDefault: true } });
+    assert.deepEqual(roles.map((r) => r.name).sort(), ["Admin", "Owner", "Staff"]);
+    assert.ok(roles.every((r) => r.isDefault));
+  });
+
+  it("validasi: slug tidak valid / nama kosong → 400; slug duplikat → 409", async () => {
+    for (const slug of ["Brand C", "brand_c", "BRAND", ""]) {
+      assert.equal((await createBrand(superToken, { name: "Z", slug })).status, 400, slug);
+    }
+    assert.equal((await createBrand(superToken, { slug: "ok-slug" })).status, 400);
+    assert.equal((await createBrand(superToken, { name: "Dup", slug: "brand-c" })).status, 409);
+    assert.equal(await basePrisma().brand.count({ where: { slug: "brand-c" } }), 1);
+  });
+
+  it("GET daftar brand memuat memberCount", async () => {
+    const res = await call(brandsRoute.GET, { url: "/api/platform/brands", token: superToken });
+    assert.equal(res.status, 200);
+    const list = res.body.responseObject as { slug: string; memberCount: number; isActive: boolean }[];
+    assert.equal(list.find((b) => b.slug === "brand-c")?.memberCount, 0);
+    assert.equal(list.find((b) => b.slug === "albana-clodi")?.memberCount, 11);
+  });
+
+  it("brand-c: tambah Owner baru → login berisi brand-c sebagai Owner dan bisa POST /api/categories", async () => {
+    const email = "owner-c@test.local";
+    const password = "rahasia-owner-c";
+    const res = await addOwner(brandCId, superToken, { email, fullname: "Owner C", password, roleId: "diabaikan" });
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    assert.equal(res.body.responseObject.role.name, "Owner");
+
+    const login = await call((await import("../../app/api/auth/login/route")).POST, {
+      url: "/api/auth/login",
+      json: { email, password },
+    });
+    assert.equal(login.status, 200);
+    const brands = login.body.responseObject.brands as { slug: string; role: { name: string } }[];
+    const bc = brands.find((b) => b.slug === "brand-c");
+    assert.ok(bc, JSON.stringify(brands));
+    assert.equal(bc.role.name, "Owner");
+
+    const token = login.body.responseObject.token as string;
+    const cat = await call(categoriesRoute.POST, { url: "/api/categories", token, json: { name: "Kategori C" } });
+    assert.equal(cat.status, 201, JSON.stringify(cat.body));
+    const row = await basePrisma().category.findFirstOrThrow({ where: { name: "Kategori C" } });
+    assert.equal(row.brandId, brandCId);
+  });
+
+  it("user lama hanya ditautkan (password tak berubah); sudah anggota → 409; user baru tanpa fullname/password → 400", async () => {
+    const before = await basePrisma().user.findUniqueOrThrow({ where: { email: ADMIN.email } });
+    const res = await addOwner(brandCId, superToken, { email: ADMIN.email, fullname: "Ganti", password: "password-baru-1" });
+    assert.equal(res.status, 201);
+    const after = await basePrisma().user.findUniqueOrThrow({ where: { email: ADMIN.email } });
+    assert.equal(after.password, before.password);
+    assert.equal(after.fullname, before.fullname);
+    assert.equal((await addOwner(brandCId, superToken, { email: ADMIN.email })).status, 409);
+    assert.equal((await addOwner(brandCId, superToken, { email: "baru@test.local" })).status, 400);
+    assert.equal((await addOwner(brandCId, superToken, { email: "pendek@test.local", fullname: "P", password: "short" })).status, 400);
+  });
+
+  it("brand tidak ada → 404 'Data tidak ditemukan'; id bukan uuid → 400; field berbahaya diabaikan", async () => {
+    const miss = await addOwner("00000000-0000-4000-8000-000000000000", superToken, { email: "x@test.local", fullname: "X", password: "password-1" });
+    assert.equal(miss.status, 404);
+    assert.equal(miss.body.message, "Data tidak ditemukan");
+    assert.equal((await addOwner("bukan-uuid", superToken, { email: "x@test.local" })).status, 400);
+
+    const res = await addOwner(brandCId, superToken, {
+      email: "evil@test.local", fullname: "Evil", password: "password-1", isPlatformAdmin: true,
+    });
+    assert.equal(res.status, 201);
+    assert.equal((await basePrisma().user.findUniqueOrThrow({ where: { email: "evil@test.local" } })).isPlatformAdmin, false);
+  });
+});

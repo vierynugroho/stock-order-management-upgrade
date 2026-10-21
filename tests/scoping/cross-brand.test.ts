@@ -193,6 +193,8 @@ describe("isolasi lintas brand", () => {
       "roles/[id]/route.ts": { GET: "role.manage", PUT: "role.manage", DELETE: "role.manage" },
       "members/route.ts": { GET: "user.invite", POST: "user.invite" },
       "members/[userId]/route.ts": { PUT: "user.invite", DELETE: "user.invite" },
+      "platform/brands/route.ts": { GET: "platform", POST: "platform" },
+      "platform/brands/[id]/members/route.ts": { POST: "platform" },
     };
     for (const x of ["expenses", "orders", "payments-transactions", "products-sold", "products", "transactions"]) {
       expected[`reports/${x}/route.ts`] = { GET: `report.${x}.view` };
@@ -226,7 +228,7 @@ describe("isolasi lintas brand", () => {
       for (let i = 0; i < chunks.length; i += 2) {
         const body = chunks[i + 1].split(/\nexport const /)[0];
         const perm = body.match(/permission:\s*"([^"]+)"/)?.[1];
-        found[chunks[i]] = perm ?? (/auth:\s*true/.test(body) ? "auth" : "none");
+        found[chunks[i]] = perm ?? (/platformAdmin:\s*true/.test(body) ? "platform" : /auth:\s*true/.test(body) ? "auth" : "none");
       }
       const exp = expected[file];
       for (const [method, guard] of Object.entries(found)) {

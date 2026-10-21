@@ -4,6 +4,7 @@ import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { Building2, Check, ChevronDown, Loader2 } from "lucide-react";
 import { usePermissions, useSwitchBrand } from "@/hooks/usePermissions";
 import { useToast } from "@/hooks/use-toast";
+import { SUPERADMIN_LABEL } from "@/lib/role-access";
 import { getApiErrorMessage } from "@/lib/utils";
 
 /** Dropdown ganti brand aktif; hanya tampil bila user punya lebih dari satu brand. */
@@ -87,7 +88,7 @@ export const BrandSwitcher = memo(function BrandSwitcher() {
                     <div className="flex-1 min-w-0">
                       <p className={`truncate ${isActive ? "font-semibold" : ""}`}>{brand.name}</p>
                       <p className="text-[11px] text-muted-foreground truncate">
-                        {brand.role?.name ?? "Platform Admin"}
+                        {brand.role?.name ?? SUPERADMIN_LABEL}
                       </p>
                     </div>
                     {switchingId === brand.id ? (

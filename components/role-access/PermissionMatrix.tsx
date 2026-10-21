@@ -16,7 +16,7 @@ interface PermissionMatrixProps {
   onChange: (codes: string[]) => void;
   /** Permission pelaku; checkbox untuk kode di luar daftar ini dinonaktifkan. */
   actorPermissions: readonly string[];
-  /** Seluruh matriks read-only (role Owner). */
+  /** Seluruh matriks read-only (role Brand Admin). */
   readOnly?: boolean;
 }
 

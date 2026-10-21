@@ -63,9 +63,9 @@ export default function ReportPage() {
   };
 
   const { can } = usePermissions();
-  // Laporan order = sumber statistik penjualan non-keuangan (Admin & Owner).
+  // Laporan order = sumber statistik penjualan non-keuangan (Admin & Brand Admin).
   const canViewOrdersReport = can("report.orders.view");
-  // Angka keuangan & grafik order/pengeluaran: hanya role dengan izin laporan transaksi (Owner).
+  // Angka keuangan & grafik order/pengeluaran: hanya role dengan izin laporan transaksi (Brand Admin).
   const canViewFinancials = can("report.transactions.view");
   const canViewExpensesReport = can("report.expenses.view");
   const showOrderChart = canViewFinancials && can("order.read");

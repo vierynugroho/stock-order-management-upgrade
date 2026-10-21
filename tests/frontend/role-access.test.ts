@@ -2,13 +2,14 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  actorIsOwner,
+  actorIsBrandAdmin,
   buildPermissionMatrix,
   codesMissingFromActor,
   isPermissionLocked,
   isRoleAssignable,
   memberActionBlockReason,
   roleDeleteBlockReason,
+  roleDisplayLabel,
   SLUG_PATTERN,
 } from "../../lib/role-access";
 import { PERMISSIONS } from "../../server/rbac/catalog";
@@ -64,15 +65,15 @@ describe("batas pemberian hak (UI)", () => {
     assert.deepEqual(codesMissingFromActor(["order.read", "product.read"], kasir), ["product.read"]);
   });
 
-  it("role assignable hanya bila subset; Owner hanya untuk Owner / platform admin", () => {
-    assert.equal(isRoleAssignable({ isOwner: false, permissionCodes: ["order.read"] }, kasir), true);
-    assert.equal(isRoleAssignable({ isOwner: false, permissionCodes: ["order.read", "product.read"] }, kasir), false);
+  it("role assignable hanya bila subset; Brand Admin hanya untuk Brand Admin / Superadmin", () => {
+    assert.equal(isRoleAssignable({ isBrandAdmin: false, permissionCodes: ["order.read"] }, kasir), true);
+    assert.equal(isRoleAssignable({ isBrandAdmin: false, permissionCodes: ["order.read", "product.read"] }, kasir), false);
     const all = PERMISSIONS.map((p) => p.code);
-    const ownerRole = { isOwner: true, permissionCodes: all };
-    assert.equal(isRoleAssignable(ownerRole, actor(all, "Owner")), true);
-    assert.equal(isRoleAssignable(ownerRole, actor(all, "Superrole")), false);
-    assert.equal(isRoleAssignable(ownerRole, actor(all, null, true)), true);
-    assert.equal(actorIsOwner(actor([], null, true)), true);
+    const brandAdminRole = { isBrandAdmin: true, permissionCodes: all };
+    assert.equal(isRoleAssignable(brandAdminRole, actor(all, "Brand Admin")), true);
+    assert.equal(isRoleAssignable(brandAdminRole, actor(all, "Superrole")), false);
+    assert.equal(isRoleAssignable(brandAdminRole, actor(all, null, true)), true);
+    assert.equal(actorIsBrandAdmin(actor([], null, true)), true);
   });
 
   it("hapus role diblokir untuk role bawaan & role yang masih dipakai", () => {
@@ -81,16 +82,24 @@ describe("batas pemberian hak (UI)", () => {
     assert.equal(roleDeleteBlockReason({ isDefault: false, memberCount: 0 }), null);
   });
 
-  it("baris anggota: diri sendiri & Owner (oleh non-Owner) terkunci", () => {
-    const roles = [{ id: "r-owner", isOwner: true }, { id: "r-kasir", isOwner: false }];
+  it("baris anggota: diri sendiri & Brand Admin (oleh non-Brand Admin) terkunci", () => {
+    const roles = [{ id: "r-admin", isBrandAdmin: true }, { id: "r-kasir", isBrandAdmin: false }];
     const me = { ...kasir, userId: "u1" };
     assert.ok(memberActionBlockReason({ userId: "u1", role: { id: "r-kasir", name: "Kasir" } }, me, roles));
-    assert.ok(memberActionBlockReason({ userId: "u2", role: { id: "r-owner", name: "Owner" } }, me, roles));
+    assert.ok(memberActionBlockReason({ userId: "u2", role: { id: "r-admin", name: "Brand Admin" } }, me, roles));
     assert.equal(memberActionBlockReason({ userId: "u2", role: { id: "r-kasir", name: "Kasir" } }, me, roles), null);
-    const owner = { ...actor([], "Owner"), userId: "u1" };
-    assert.equal(memberActionBlockReason({ userId: "u2", role: { id: "r-owner", name: "Owner" } }, owner, roles), null);
+    const brandAdmin = { ...actor([], "Brand Admin"), userId: "u1" };
+    assert.equal(memberActionBlockReason({ userId: "u2", role: { id: "r-admin", name: "Brand Admin" } }, brandAdmin, roles), null);
     // Daftar role belum/tidak termuat: fallback ke nama role.
-    assert.ok(memberActionBlockReason({ userId: "u2", role: { id: "x", name: "Owner" } }, me, []));
+    assert.ok(memberActionBlockReason({ userId: "u2", role: { id: "x", name: "Brand Admin" } }, me, []));
+  });
+
+  it("label role: Superadmin (platform) didahulukan, lalu role brand aktif", () => {
+    assert.equal(roleDisplayLabel({ isPlatformAdmin: true, role: "Brand Admin" }), "Superadmin · Brand Admin");
+    assert.equal(roleDisplayLabel({ isPlatformAdmin: true, role: null }), "Superadmin");
+    assert.equal(roleDisplayLabel({ isPlatformAdmin: false, role: "Brand User" }), "Brand User");
+    assert.equal(roleDisplayLabel({ isPlatformAdmin: false, role: null }), "-");
+    assert.equal(roleDisplayLabel(undefined), "-");
   });
 
   it("slug brand: huruf kecil, angka, tanda hubung", () => {

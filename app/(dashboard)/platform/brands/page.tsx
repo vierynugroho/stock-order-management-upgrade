@@ -7,7 +7,7 @@ import { LoadingState } from "@/components/shared/LoadingState";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { BrandForm } from "@/components/platform/BrandForm";
 import { BrandList } from "@/components/platform/BrandList";
-import { BrandOwnerForm } from "@/components/platform/BrandOwnerForm";
+import { BrandAdminForm } from "@/components/platform/BrandAdminForm";
 import { usePermissions } from "@/hooks/usePermissions";
 import { usePlatformBrands } from "@/hooks/usePlatformBrands";
 import type { ApiPlatformBrand } from "@/types/api";
@@ -17,7 +17,7 @@ export default function PlatformBrandsPage() {
   const { isPlatformAdmin } = usePermissions();
   const brandsQuery = usePlatformBrands(isPlatformAdmin);
   const [showForm, setShowForm] = useState(false);
-  const [ownerTarget, setOwnerTarget] = useState<ApiPlatformBrand | null>(null);
+  const [adminTarget, setAdminTarget] = useState<ApiPlatformBrand | null>(null);
 
   if (!isPlatformAdmin || brandsQuery.isLoading) return <LoadingState />;
   if (brandsQuery.isError) {
@@ -30,9 +30,9 @@ export default function PlatformBrandsPage() {
         <div>
           <h1 className="page-title flex items-center gap-2">
             <Building2 className="h-7 w-7 text-cyan" />
-            Platform Brands
+            Superadmin · Brand
           </h1>
-          <p className="page-description">Kelola semua brand dan Owner-nya</p>
+          <p className="page-description">Kelola semua brand dan Brand Admin-nya</p>
         </div>
         {!showForm && (
           <Button variant="gradient" onClick={() => setShowForm(true)}>
@@ -44,9 +44,9 @@ export default function PlatformBrandsPage() {
 
       {showForm && <BrandForm onDone={() => setShowForm(false)} />}
 
-      <BrandList brands={brandsQuery.data ?? []} onAddOwner={setOwnerTarget} />
+      <BrandList brands={brandsQuery.data ?? []} onAddBrandAdmin={setAdminTarget} />
 
-      <BrandOwnerForm brand={ownerTarget} onClose={() => setOwnerTarget(null)} />
+      <BrandAdminForm brand={adminTarget} onClose={() => setAdminTarget(null)} />
     </div>
   );
 }

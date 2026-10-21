@@ -83,7 +83,7 @@ const ProductRow = memo(function ProductRow({
   ];
   const gradientIndex = index % gradientColors.length;
 
-  // Aksi hapus dulu khusus superadmin; kini butuh product.delete (API) + category.update (Owner, bukan Admin).
+  // Aksi hapus dulu khusus superadmin; kini butuh product.delete (API) + category.update (Brand Admin, bukan Admin).
   const { can } = usePermissions();
   const canManageProducts = can("product.delete") && can("category.update");
 

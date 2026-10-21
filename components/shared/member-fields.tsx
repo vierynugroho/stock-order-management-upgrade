@@ -5,7 +5,7 @@ import { z } from "zod";
 import { FormFieldWrapper, Input } from "@/components/ui/input";
 import type { NewMemberPayload } from "@/types/api";
 
-// Field identitas anggota baru, dipakai form "Tambah anggota" (Role Access) & "Tambah Owner" (Platform).
+// Field identitas anggota baru, dipakai form "Tambah anggota" (Role Access) & "Tambah Brand Admin" (Platform).
 
 export const newMemberSchema = z.object({
   email: z.string().trim().min(1, "Email wajib diisi").email("Email tidak valid"),

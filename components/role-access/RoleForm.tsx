@@ -31,7 +31,7 @@ interface RoleFormProps {
 }
 
 /**
- * Form role: nama + matriks permission. Owner = read-only seluruhnya; role bawaan lain = nama read-only
+ * Form role: nama + matriks permission. Brand Admin = read-only seluruhnya; role bawaan lain = nama read-only
  * (API menolak rename). Permission yang tidak dimiliki pelaku tidak bisa dicentang/dihapus centangnya.
  */
 export function RoleForm({ role, groups, onDone }: RoleFormProps) {
@@ -41,7 +41,7 @@ export function RoleForm({ role, groups, onDone }: RoleFormProps) {
   const updateMutation = useUpdateRole();
 
   const isEdit = Boolean(role);
-  const readOnly = Boolean(role?.isOwner);
+  const readOnly = Boolean(role?.isBrandAdmin);
   const nameLocked = readOnly || Boolean(role?.isDefault);
   const ownRoleId = brands.find((b) => b.id === activeBrand?.id)?.role?.id ?? null;
 
@@ -102,7 +102,7 @@ export function RoleForm({ role, groups, onDone }: RoleFormProps) {
             error={errors.name?.message}
             helper={
               readOnly
-                ? "Role Owner selalu memiliki semua permission dan tidak bisa diubah."
+                ? "Role Brand Admin selalu memiliki semua permission dan tidak bisa diubah."
                 : nameLocked
                   ? "Nama role bawaan tidak bisa diubah."
                   : undefined

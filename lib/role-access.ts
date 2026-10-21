@@ -3,7 +3,9 @@
 // Hanya untuk UX (menonaktifkan pilihan yang pasti ditolak); API tetap menegakkan semua aturan.
 import type { ApiMember, ApiRole, PermissionGroup } from "@/types/api";
 
-export const OWNER_ROLE_NAME = "Owner";
+export const BRAND_ADMIN_ROLE_NAME = "Brand Admin";
+/** Label level platform (users.isPlatformAdmin), bukan role per brand. */
+export const SUPERADMIN_LABEL = "Superadmin";
 export const NOT_OWNED_PERMISSION_TITLE = "Anda tidak memiliki izin ini";
 
 export interface MatrixCell {
@@ -49,20 +51,30 @@ export interface ActorContext {
   role: string | null;
 }
 
-/** Pelaku dianggap Owner bila platform admin atau role-nya di brand aktif adalah Owner (nama role unik per brand). */
-export const actorIsOwner = (actor: ActorContext) => actor.isPlatformAdmin || actor.role === OWNER_ROLE_NAME;
+/** Pelaku dianggap Brand Admin bila Superadmin (platform admin) atau role-nya di brand aktif adalah Brand Admin (nama role unik per brand). */
+export const actorIsBrandAdmin = (actor: ActorContext) => actor.isPlatformAdmin || actor.role === BRAND_ADMIN_ROLE_NAME;
+
+/**
+ * Label role untuk Header/Profil/Dashboard: "Superadmin" (level platform) didahulukan, diikuti role di brand aktif
+ * bila ada (mis. "Superadmin · Brand Admin"); selain itu nama role brand, atau "-".
+ */
+export function roleDisplayLabel(user: Pick<ActorContext, "isPlatformAdmin" | "role"> | null | undefined): string {
+  if (!user) return "-";
+  if (user.isPlatformAdmin) return user.role ? `${SUPERADMIN_LABEL} · ${user.role}` : SUPERADMIN_LABEL;
+  return user.role || "-";
+}
 
 /** Kode di `codes` yang tidak dimiliki pelaku (API menolak menyimpan role berisi kode ini: 403). */
 export const codesMissingFromActor = (codes: readonly string[], actor: Pick<ActorContext, "permissions">) =>
   codes.filter((code) => !actor.permissions.includes(code));
 
-/** Checkbox permission nonaktif bila role read-only (Owner) atau pelaku tidak memiliki permission itu. */
+/** Checkbox permission nonaktif bila role read-only (Brand Admin) atau pelaku tidak memiliki permission itu. */
 export const isPermissionLocked = (code: string, actor: Pick<ActorContext, "permissions">, readOnly = false) =>
   readOnly || !actor.permissions.includes(code);
 
-/** Role boleh diberikan pelaku: isi role ⊆ permission pelaku; role Owner hanya oleh Owner / platform admin. */
-export function isRoleAssignable(role: Pick<ApiRole, "isOwner" | "permissionCodes">, actor: ActorContext): boolean {
-  if (role.isOwner && !actorIsOwner(actor)) return false;
+/** Role boleh diberikan pelaku: isi role ⊆ permission pelaku; role Brand Admin hanya oleh Brand Admin / Superadmin. */
+export function isRoleAssignable(role: Pick<ApiRole, "isBrandAdmin" | "permissionCodes">, actor: ActorContext): boolean {
+  if (role.isBrandAdmin && !actorIsBrandAdmin(actor)) return false;
   return codesMissingFromActor(role.permissionCodes, actor).length === 0;
 }
 
@@ -77,11 +89,11 @@ export function roleDeleteBlockReason(role: Pick<ApiRole, "isDefault" | "memberC
 export function memberActionBlockReason(
   member: Pick<ApiMember, "userId" | "role">,
   actor: ActorContext & { userId: string | null },
-  roles: readonly Pick<ApiRole, "id" | "isOwner">[]
+  roles: readonly Pick<ApiRole, "id" | "isBrandAdmin">[]
 ): string | null {
   if (member.userId === actor.userId) return "Anda tidak bisa mengubah atau mengeluarkan diri sendiri";
-  const memberIsOwner = roles.find((r) => r.id === member.role.id)?.isOwner ?? member.role.name === OWNER_ROLE_NAME;
-  if (memberIsOwner && !actorIsOwner(actor)) return "Hanya Owner atau platform admin yang bisa mengubah Owner";
+  const memberIsBrandAdmin = roles.find((r) => r.id === member.role.id)?.isBrandAdmin ?? member.role.name === BRAND_ADMIN_ROLE_NAME;
+  if (memberIsBrandAdmin && !actorIsBrandAdmin(actor)) return "Hanya Brand Admin atau Superadmin yang dapat mengubah Brand Admin";
   return null;
 }
 

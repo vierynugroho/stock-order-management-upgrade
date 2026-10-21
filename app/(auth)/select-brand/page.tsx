@@ -7,6 +7,7 @@ import { Building2, Check, ChevronRight, Loader2 } from "lucide-react";
 import { isAuthenticated } from "@/lib/auth";
 import { usePermissions, useSwitchBrand } from "@/hooks/usePermissions";
 import { useCurrentUser } from "@/hooks/useAuth";
+import { SUPERADMIN_LABEL } from "@/lib/role-access";
 import { getApiErrorMessage } from "@/lib/utils";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { ErrorState } from "@/components/shared/ErrorState";
@@ -83,7 +84,7 @@ function BrandPicker() {
         <ErrorState message="Gagal memuat daftar brand" onRetry={() => refetch()} />
       ) : brands.length === 0 ? (
         <div className="w-full p-4 rounded-lg bg-warning/10 border border-warning/20 text-sm text-center">
-          Akun Anda belum terdaftar di brand mana pun. Hubungi Owner brand.
+          Akun Anda belum terdaftar di brand mana pun. Hubungi Brand Admin brand Anda.
         </div>
       ) : (
         <ul className="w-full space-y-2">
@@ -104,7 +105,7 @@ function BrandPicker() {
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-semibold truncate">{brand.name}</p>
                     <p className="text-xs text-muted-foreground truncate">
-                      {brand.role?.name ?? "Platform Admin"}
+                      {brand.role?.name ?? SUPERADMIN_LABEL}
                     </p>
                   </div>
                   {isThisSwitching ? (

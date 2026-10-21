@@ -815,7 +815,7 @@ export interface BrandRef {
 }
 
 export interface UserBrand extends BrandRef {
-    /** Role user di brand ini; null untuk platform admin yang bukan anggota brand. */
+    /** Role user di brand ini; null untuk Superadmin (platform admin) yang bukan anggota brand. */
     role: { id: string; name: string } | null;
 }
 
@@ -825,6 +825,8 @@ export interface CurrentUser {
     fullname: string;
     phoneNumber: string | null;
     isPlatformAdmin: boolean;
+    /** Role level platform: "Superadmin" bila `isPlatformAdmin`, selain itu null. */
+    platformRole: "Superadmin" | null;
     /** Nama role di brand aktif; null bila belum ada brand aktif / bukan anggota. */
     role: string | null;
     /** Kode permission di brand aktif. */
@@ -875,7 +877,7 @@ export interface ApiRole {
     id: string;
     name: string;
     isDefault: boolean;
-    isOwner: boolean;
+    isBrandAdmin: boolean;
     memberCount: number;
     permissionCodes: string[];
 }

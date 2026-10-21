@@ -91,7 +91,7 @@ export function RoleList() {
                   <div className="space-y-1 min-w-0">
                     <p className="font-semibold truncate">{role.name}</p>
                     <div className="flex flex-wrap gap-1.5">
-                      {role.isOwner && <Badge variant="purple" size="sm">Owner</Badge>}
+                      {role.isBrandAdmin && <Badge variant="purple" size="sm">Brand Admin</Badge>}
                       {role.isDefault && <Badge variant="secondary" size="sm">Bawaan</Badge>}
                     </div>
                   </div>
@@ -105,8 +105,8 @@ export function RoleList() {
                 </div>
                 <div className="flex justify-end gap-2">
                   <Button variant="outline" size="sm" onClick={() => setEditing({ mode: "edit", role })}>
-                    {role.isOwner ? <Eye className="mr-1.5 h-4 w-4" /> : <Pencil className="mr-1.5 h-4 w-4" />}
-                    {role.isOwner ? "Lihat" : "Edit"}
+                    {role.isBrandAdmin ? <Eye className="mr-1.5 h-4 w-4" /> : <Pencil className="mr-1.5 h-4 w-4" />}
+                    {role.isBrandAdmin ? "Lihat" : "Edit"}
                   </Button>
                   {/* span: tooltip tetap tampil walau tombol disabled. */}
                   <span title={deleteBlocked ?? undefined}>

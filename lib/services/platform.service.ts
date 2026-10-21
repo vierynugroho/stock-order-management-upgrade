@@ -7,14 +7,14 @@ export async function fetchPlatformBrands(): Promise<ApiPlatformBrand[]> {
     return res.data?.responseObject ?? [];
 }
 
-/** Buat brand + role bawaan (Owner/Admin/Staff). */
+/** Buat brand + role bawaan (Brand Admin/Brand User). */
 export async function createPlatformBrand(payload: CreateBrandPayload): Promise<ApiPlatformBrand> {
     const res = await api.post<ApiResponse<ApiPlatformBrand>>("/platform/brands", payload);
     return res.data.responseObject;
 }
 
-/** Tambah Owner ke brand `brandId` (role selalu Owner). */
-export async function addPlatformBrandOwner(brandId: string, payload: NewMemberPayload): Promise<ApiMember> {
+/** Tambah Brand Admin ke brand `brandId` (role selalu Brand Admin). */
+export async function addPlatformBrandAdmin(brandId: string, payload: NewMemberPayload): Promise<ApiMember> {
     const res = await api.post<ApiResponse<ApiMember>>(`/platform/brands/${brandId}/members`, payload);
     return res.data.responseObject;
 }

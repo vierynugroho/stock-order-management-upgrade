@@ -15,6 +15,7 @@ import { ErrorState } from "../shared/ErrorState";
 import { BrandSwitcher } from "./BrandSwitcher";
 import { usePermissions } from "@/hooks/usePermissions";
 import { SETTINGS_LINKS } from "@/lib/permissions";
+import { roleDisplayLabel } from "@/lib/role-access";
 
 interface HeaderProps {
   onMenuClick: () => void;
@@ -93,8 +94,8 @@ const UserMenu = memo(function UserMenu() {
   // Get user info from response
   const user = data?.responseObject;
   const displayName = user?.fullname || "User";
-  // Label = nama role di brand aktif (platform admin tanpa keanggotaan: "Platform Admin")
-  const role = user?.role || (user?.isPlatformAdmin ? "Platform Admin" : "-");
+  // Label = "Superadmin" (platform) bila platform admin, diikuti nama role di brand aktif bila ada
+  const role = roleDisplayLabel(user);
   const activeBrandName = user?.activeBrand?.name;
   // Link "Pengaturan" ke sub-halaman settings pertama yang boleh dibuka
   const settingsHref = SETTINGS_LINKS.find((link) => canAccess(link.access))?.href;

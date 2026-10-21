@@ -9,11 +9,11 @@ import type { ApiPlatformBrand } from "@/types/api";
 
 interface BrandListProps {
   brands: ApiPlatformBrand[];
-  onAddOwner: (brand: ApiPlatformBrand) => void;
+  onAddBrandAdmin: (brand: ApiPlatformBrand) => void;
 }
 
 /** Tabel semua brand di platform. */
-export function BrandList({ brands, onAddOwner }: BrandListProps) {
+export function BrandList({ brands, onAddBrandAdmin }: BrandListProps) {
   return (
     <Card className="overflow-hidden">
       {brands.length === 0 ? (
@@ -40,9 +40,9 @@ export function BrandList({ brands, onAddOwner }: BrandListProps) {
                   </td>
                   <td className="px-4 py-3 text-right">{brand.memberCount}</td>
                   <td className="px-4 py-3 text-right">
-                    <Button variant="outline" size="sm" onClick={() => onAddOwner(brand)}>
+                    <Button variant="outline" size="sm" onClick={() => onAddBrandAdmin(brand)}>
                       <UserPlus className="mr-1.5 h-4 w-4" />
-                      Tambah Owner
+                      Tambah Brand Admin
                     </Button>
                   </td>
                 </tr>

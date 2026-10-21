@@ -5,13 +5,15 @@ import Link from "next/link";
 import { useCurrentUser } from "@/hooks/useAuth";
 import { usePermissions } from "@/hooks/usePermissions";
 import { REPORT_PERMISSIONS } from "@/lib/permissions";
+import { roleDisplayLabel } from "@/lib/role-access";
 
 export const WelcomeCard = memo(function WelcomeCard() {
 
   const { data } = useCurrentUser();
   const { canAccess } = usePermissions();
   const user = data?.responseObject;
-  const greetingName = user?.fullname || user?.role || "User";
+  const roleLabel = roleDisplayLabel(user);
+  const greetingName = user?.fullname || (roleLabel !== "-" ? roleLabel : "User");
 
   return (
     <GradientCard gradient="primary" className="relative overflow-hidden">
@@ -28,6 +30,7 @@ export const WelcomeCard = memo(function WelcomeCard() {
           <h2 className="text-2xl md:text-3xl font-bold">
             Selamat Datang, {greetingName}! 👋
           </h2>
+          {roleLabel !== "-" && <p className="text-sm font-medium text-white/80">Masuk sebagai {roleLabel}</p>}
           <p className="text-white/80 max-w-md">
             Ini adalah ringkasan performa bisnis Anda hari ini. Semua metrik
             berjalan dengan baik.

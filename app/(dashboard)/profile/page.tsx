@@ -6,12 +6,13 @@ import { Card, CardContent } from "@/components/ui/card";
 import { AlertCircle, User, Shield } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { LoadingState } from "@/components/shared/LoadingState";
+import { roleDisplayLabel } from "@/lib/role-access";
 
 export default function ProfilePage() {
   const { data, isLoading, error, refetch } = useCurrentUser();
   const user = data?.responseObject;
-  // Role kini per brand: tampilkan role di brand aktif
-  const roleLabel = user?.role || (user?.isPlatformAdmin ? "Platform Admin" : "-");
+  // Superadmin (platform) + role di brand aktif
+  const roleLabel = roleDisplayLabel(user);
 
   if (isLoading) {
     return (

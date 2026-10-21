@@ -16,7 +16,7 @@ interface AccessDeniedProps {
 /** State bersama untuk halaman/bagian yang membutuhkan permission yang tidak dimiliki user. */
 export function AccessDenied({
   title = "Anda tidak memiliki akses",
-  message = "Role Anda di brand ini tidak memiliki izin untuk membuka halaman ini. Hubungi Owner brand bila Anda membutuhkannya.",
+  message = "Role Anda di brand ini tidak memiliki izin untuk membuka halaman ini. Hubungi Brand Admin brand ini bila Anda membutuhkannya.",
   showBackButton = true,
 }: AccessDeniedProps) {
   return (

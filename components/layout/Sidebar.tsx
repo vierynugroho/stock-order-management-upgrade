@@ -85,7 +85,7 @@ const menuSections: MenuSection[] = [
         access: { anyOf: ROLE_ACCESS_PERMISSIONS },
       },
       {
-        title: "Platform",
+        title: "Superadmin",
         href: "/platform/brands",
         icon: Building2,
         color: "text-cyan",

@@ -20,7 +20,7 @@ export function usePlatformBrands(enabled = true) {
 
 /**
  * Daftar `brands` platform admin (BrandSwitcher) berasal dari `["currentUser"]`, jadi ikut dimuat ulang:
- * brand baru langsung muncul, dan bila admin menambahkan dirinya sebagai Owner, role-nya ikut tampil.
+ * brand baru langsung muncul, dan bila admin menambahkan dirinya sebagai Brand Admin, role-nya ikut tampil.
  */
 function useInvalidatePlatformBrands() {
     const queryClient = useQueryClient();
@@ -38,11 +38,11 @@ export function useCreatePlatformBrand() {
     });
 }
 
-export function useAddPlatformBrandOwner() {
+export function useAddPlatformBrandAdmin() {
     const invalidate = useInvalidatePlatformBrands();
     return useMutation({
         mutationFn: ({ brandId, payload }: { brandId: string; payload: NewMemberPayload }) =>
-            platformService.addPlatformBrandOwner(brandId, payload),
+            platformService.addPlatformBrandAdmin(brandId, payload),
         onSuccess: invalidate,
     });
 }

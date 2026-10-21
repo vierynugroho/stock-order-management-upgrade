@@ -12,21 +12,21 @@ import {
   toNewMemberPayload,
   type NewMemberValues,
 } from "@/components/shared/member-fields";
-import { useAddPlatformBrandOwner } from "@/hooks/usePlatformBrands";
+import { useAddPlatformBrandAdmin } from "@/hooks/usePlatformBrands";
 import { useToast } from "@/hooks/use-toast";
 import { getApiErrorMessage } from "@/lib/utils";
 import type { ApiPlatformBrand } from "@/types/api";
 
-interface BrandOwnerFormProps {
+interface BrandAdminFormProps {
   /** Brand tujuan; null = dialog tertutup. */
   brand: ApiPlatformBrand | null;
   onClose: () => void;
 }
 
-/** Dialog "Tambah Owner" sebuah brand (platform admin). Role selalu Owner. */
-export function BrandOwnerForm({ brand, onClose }: BrandOwnerFormProps) {
+/** Dialog "Tambah Brand Admin" sebuah brand (Superadmin). Role selalu Brand Admin. */
+export function BrandAdminForm({ brand, onClose }: BrandAdminFormProps) {
   const { toast } = useToast();
-  const addOwnerMutation = useAddPlatformBrandOwner();
+  const addBrandAdminMutation = useAddPlatformBrandAdmin();
   const {
     register,
     handleSubmit,
@@ -44,11 +44,11 @@ export function BrandOwnerForm({ brand, onClose }: BrandOwnerFormProps) {
   const onSubmit = async (values: NewMemberValues) => {
     if (!brand) return;
     try {
-      await addOwnerMutation.mutateAsync({ brandId: brand.id, payload: toNewMemberPayload(values) });
-      toast({ title: "Berhasil", description: `Owner ditambahkan ke ${brand.name}`, variant: "success" });
+      await addBrandAdminMutation.mutateAsync({ brandId: brand.id, payload: toNewMemberPayload(values) });
+      toast({ title: "Berhasil", description: `Brand Admin ditambahkan ke ${brand.name}`, variant: "success" });
       onClose();
     } catch (error) {
-      toast({ title: "Gagal menambahkan Owner", description: getApiErrorMessage(error), variant: "destructive" });
+      toast({ title: "Gagal menambahkan Brand Admin", description: getApiErrorMessage(error), variant: "destructive" });
     }
   };
 
@@ -56,19 +56,19 @@ export function BrandOwnerForm({ brand, onClose }: BrandOwnerFormProps) {
     <Dialog open={Boolean(brand)} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>Tambah Owner</DialogTitle>
+          <DialogTitle>Tambah Brand Admin</DialogTitle>
           <DialogDescription>
-            User akan ditambahkan sebagai Owner brand <span className="font-medium">{brand?.name}</span>.
+            User akan ditambahkan sebagai Brand Admin di brand <span className="font-medium">{brand?.name}</span>.
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           <NewMemberFields register={register} errors={errors} />
           <DialogFooter className="gap-2">
-            <Button type="button" variant="outline" onClick={onClose} disabled={addOwnerMutation.isPending}>
+            <Button type="button" variant="outline" onClick={onClose} disabled={addBrandAdminMutation.isPending}>
               Batal
             </Button>
-            <Button type="submit" variant="gradient" isLoading={addOwnerMutation.isPending}>
-              Tambah Owner
+            <Button type="submit" variant="gradient" isLoading={addBrandAdminMutation.isPending}>
+              Tambah Brand Admin
             </Button>
           </DialogFooter>
         </form>

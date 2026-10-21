@@ -9,14 +9,31 @@ export type DefaultRoleName = (typeof DEFAULT_ROLES)[number]["name"];
  * kode (hanya menambah). Permission Admin/Staff diisi dari template HANYA saat role baru dibuat, sehingga kustomisasi
  * brand yang sudah ada tidak pernah ditimpa. Aman dipanggil berulang.
  */
-export async function ensureDefaultRoles(db: Db, brandId: string): Promise<Record<DefaultRoleName, { id: string }>> {
-	for (const { code, resource, action, description } of PERMISSIONS) {
-		await db.permission.upsert({
-			where: { code },
-			update: { resource, action, description },
-			create: { code, resource, action, description },
+export async function ensurePermissionCatalog(db: Db): Promise<void> {
+	const existing = await db.permission.findMany({ select: { code: true, resource: true, action: true, description: true } });
+	const byCode = new Map(existing.map((p) => [p.code, p]));
+	const missing = PERMISSIONS.filter((p) => !byCode.has(p.code));
+	if (missing.length) {
+		await db.permission.createMany({
+			data: missing.map(({ code, resource, action, description }) => ({ code, resource, action, description })),
+			skipDuplicates: true,
 		});
 	}
+	for (const { code, resource, action, description } of PERMISSIONS) {
+		const cur = byCode.get(code);
+		if (cur && (cur.resource !== resource || cur.action !== action || (cur.description ?? null) !== (description ?? null))) {
+			await db.permission.update({ where: { code }, data: { resource, action, description } });
+		}
+	}
+}
+
+/** `skipCatalog`: pemanggil sudah menjalankan ensurePermissionCatalog (mis. di luar transaksi). */
+export async function ensureDefaultRoles(
+	db: Db,
+	brandId: string,
+	options: { skipCatalog?: boolean } = {},
+): Promise<Record<DefaultRoleName, { id: string }>> {
+	if (!options.skipCatalog) await ensurePermissionCatalog(db);
 	const permissions = await db.permission.findMany({ select: { id: true, code: true } });
 	const idByCode = new Map(permissions.map((p) => [p.code, p.id]));
 

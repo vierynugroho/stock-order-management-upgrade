@@ -7,7 +7,7 @@ import * as categoriesRoute from "../../app/api/categories/route";
 import * as brandsRoute from "../../app/api/platform/brands/route";
 import * as brandMembersRoute from "../../app/api/platform/brands/[id]/members/route";
 import { basePrisma } from "../../server/config/prisma";
-import { migrateTestDb } from "../helpers/db";
+import { migrateTestDb, withClient } from "../helpers/db";
 import { call, loginAs } from "../helpers/http";
 
 const SUPERADMIN = { email: "superadmin@albana.com", password: "superadmin-albana-clodi-250425" };
@@ -121,5 +121,23 @@ describe("API platform brand", () => {
     });
     assert.equal(res.status, 201);
     assert.equal((await basePrisma().user.findUniqueOrThrow({ where: { email: "evil@test.local" } })).isPlatformAdmin, false);
+  });
+
+  it("kegagalan saat membuat role → transaksi rollback, tidak ada brand yatim", async () => {
+    // Trigger sementara di DB uji memaksa insert role "Staff" gagal di tengah transaksi.
+    await withClient(async (c) => {
+      await c.query(`CREATE FUNCTION fail_staff() RETURNS trigger AS $$ BEGIN IF NEW.name = 'Staff' THEN RAISE EXCEPTION 'boom'; END IF; RETURN NEW; END $$ LANGUAGE plpgsql`);
+      await c.query(`CREATE TRIGGER fail_staff_trg BEFORE INSERT ON roles FOR EACH ROW EXECUTE FUNCTION fail_staff()`);
+    });
+    try {
+      assert.equal((await createBrand(superToken, { name: "Gagal", slug: "brand-gagal" })).status, 500);
+    } finally {
+      await withClient(async (c) => {
+        await c.query(`DROP TRIGGER fail_staff_trg ON roles`);
+        await c.query(`DROP FUNCTION fail_staff()`);
+      });
+    }
+    assert.equal(await basePrisma().brand.count({ where: { slug: "brand-gagal" } }), 0);
+    assert.equal(await basePrisma().role.count({ where: { brand: { slug: "brand-gagal" } } }), 0);
   });
 });

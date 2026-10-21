@@ -2,7 +2,7 @@
 import { ServiceResponse } from "@/server/common/models/serviceResponse";
 import { basePrisma } from "@/server/config/prisma";
 import { memberService } from "@/server/modules/member/service";
-import { ensureDefaultRoles } from "@/server/rbac/defaultRoles";
+import { ensureDefaultRoles, ensurePermissionCatalog } from "@/server/rbac/defaultRoles";
 import { Prisma } from "@prisma/client";
 import { StatusCodes } from "http-status-codes";
 import type { CreateBrandInput, PlatformBrandView } from "./model";
@@ -26,6 +26,8 @@ class PlatformService {
 	public async createBrand(input: CreateBrandInput) {
 		const db = basePrisma();
 		if (await db.brand.findUnique({ where: { slug: input.slug }, select: { id: true } })) return slugTaken();
+		// Katalog permission di-upsert di luar transaksi agar transaksi hanya berisi brand + role.
+		await ensurePermissionCatalog(db);
 		try {
 			// Brand + 3 role bawaan dalam satu transaksi: bila gagal, tidak ada brand yatim.
 			const created = await db.$transaction(async (tx) => {
@@ -39,9 +41,9 @@ class PlatformService {
 					},
 					select: brandSelect,
 				});
-				const roles = await ensureDefaultRoles(tx, brand.id);
+				const roles = await ensureDefaultRoles(tx, brand.id, { skipCatalog: true });
 				return { ...brand, memberCount: 0, roles: Object.entries(roles).map(([name, r]) => ({ id: r.id, name })) };
-			});
+			}, { timeout: 15000 });
 			return ServiceResponse.success("Brand berhasil dibuat", created, StatusCodes.CREATED);
 		} catch (error) {
 			if (isUniqueViolation(error)) return slugTaken();

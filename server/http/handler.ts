@@ -97,7 +97,7 @@ export const createHandler = <P extends Params = Params>(
 				}
 
 				if (options.platformAdmin && !user.isPlatformAdmin) {
-					return json(ServiceResponse.failure("Forbidden - khusus platform admin", null, StatusCodes.FORBIDDEN));
+					return json(ServiceResponse.failure("Forbidden - hanya platform admin", null, StatusCodes.FORBIDDEN));
 				}
 			}
 

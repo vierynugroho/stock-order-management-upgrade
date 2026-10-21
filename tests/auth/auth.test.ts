@@ -244,7 +244,9 @@ describe("auth brand-aware + guard permission", () => {
 
   it("platformAdmin: admin biasa 403, superadmin 200", async () => {
     const probe = createHandler({ platformAdmin: true }, async () => ServiceResponse.success("ok", null));
-    assert.equal((await call(probe, { token: adminToken })).status, 403);
+    const res = await call(probe, { token: adminToken });
+    assert.equal(res.status, 403);
+    assert.equal(res.body.message, "Forbidden - hanya platform admin");
     const saToken = await loginAs(SUPERADMIN.email, SUPERADMIN.password);
     assert.equal((await call(probe, { token: saToken })).status, 200);
   });

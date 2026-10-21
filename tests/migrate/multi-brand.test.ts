@@ -428,6 +428,31 @@ describe("migrasi multi-brand 006–013", () => {
     });
   });
 
+  it("013: brand sudah punya Brand Admin bawaan di samping Owner bawaan → gagal keras, rollback penuh", async () => {
+    await resetDatabase();
+    await withClient(async (c) => {
+      await migrateBefore(c, "013", 12);
+      const brand = await defaultBrand(c);
+      // Mis. ensureDefaultRoles versi baru sempat berjalan sebelum 013: Brand Admin bawaan sudah ada.
+      await c.query(
+        "INSERT INTO roles (id, brand_id, name, is_default, updated_at) VALUES (gen_random_uuid(), $1, 'Brand Admin', true, now())",
+        [brand.id],
+      );
+      const before = await roleSnapshot(c);
+      await assert.rejects(applyPending(c, { appliedBy: "test" }), /roles_brand_id_name_key|duplicate key/);
+      assert.deepEqual(await roleSnapshot(c), before);
+      const { rows } = await c.query("SELECT name, is_default FROM roles WHERE brand_id = $1 AND name IN ('Owner', 'Admin') ORDER BY name", [
+        brand.id,
+      ]);
+      assert.deepEqual(rows, [
+        { name: "Admin", is_default: true },
+        { name: "Owner", is_default: true },
+      ]);
+      const { rows: recorded } = await c.query("SELECT 1 FROM sql_migrations WHERE filename = '013_brand_admin_brand_user_roles.sql'");
+      assert.equal(recorded.length, 0);
+    });
+  });
+
   it("013 dijalankan ulang pada DB hasil migrasi penuh → tidak ada perubahan", async () => {
     await migrateTestDb();
     await withClient(async (c) => {

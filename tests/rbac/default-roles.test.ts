@@ -24,6 +24,15 @@ describe("ensureDefaultRoles tidak menimpa kustomisasi", () => {
     await basePrisma().$disconnect();
   });
 
+  it("Admin kustom warisan: set hasil seed brand baru = set hasil migrasi 007 + 012 + 013", async () => {
+    const db = basePrisma();
+    const migrated = await db.role.findFirstOrThrow({ where: { brand: { slug: "albana-clodi" }, name: "Admin" } });
+    const brand = await db.brand.create({ data: { name: "Seed Fresh", slug: "seed-fresh-dr" } });
+    const seeded = await ensureLegacyAdminRole(db, brand.id);
+    assert.deepEqual(await codesOf(seeded.id), await codesOf(migrated.id));
+    assert.deepEqual(await codesOf(migrated.id), [...LEGACY_ADMIN_PERMISSIONS].sort());
+  });
+
   it("Brand User & Admin kustom tetap setelah ensure/seed ulang; Brand Admin tetap punya semua kode", async () => {
     const db = basePrisma();
     const brand = await db.brand.findUniqueOrThrow({ where: { slug: "albana-clodi" } });

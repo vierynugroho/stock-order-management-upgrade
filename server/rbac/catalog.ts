@@ -83,27 +83,61 @@ export const SUPERADMIN_ROLE_LABEL = "Superadmin";
 export const LEGACY_ADMIN_ROLE_NAME = "Admin";
 
 /**
- * Permission yang TIDAK dimiliki role Admin lama. `category.read` & `report.orders.view` sengaja dimiliki Admin
- * (sebelum migrasi Admin bisa membaca kategori & laporan order); diberikan ke role Admin lama oleh
- * prisma/sql/012_admin_default_read_access.sql.
+ * Set permission role Admin lama, DIBEKUKAN sebagai daftar eksplisit = hasil migrasi 007 (daftar Admin) + 012
+ * (`category.read`, `report.orders.view`). Sengaja tidak diturunkan dari PERMISSIONS: kode katalog baru tidak boleh
+ * ikut masuk ke Admin warisan pada seed baru, karena DB hasil migrasi juga tidak mendapatkannya. Hanya dipakai seeder
+ * untuk membuat role kustom "Admin" bagi user ADMIN lama bila belum ada; bukan template role bawaan.
  */
-const ADMIN_EXCLUDED: readonly PermissionCode[] = [
-	"category.create",
-	"category.update",
-	"category.delete",
-	"role.manage",
-	"shop.manage",
-	"user.invite",
-	"report.transactions.view",
+export const LEGACY_ADMIN_PERMISSIONS: readonly PermissionCode[] = [
+	"auth.me",
+	"auth.update-profile",
+	"product.create",
+	"product.read",
+	"product.update",
+	"product.delete",
+	"product.export",
+	"product.import",
+	"category.read",
+	"customer.create",
+	"customer.read",
+	"customer.update",
+	"customer.delete",
+	"customer.export",
+	"customer.import",
+	"order.create",
+	"order.read",
+	"order.update",
+	"order.delete",
+	"order.cancel",
+	"order.export",
+	"order.import",
+	"expense.create",
+	"expense.read",
+	"expense.update",
+	"expense.delete",
+	"expense.export",
+	"expense.import",
+	"delivery-place.create",
+	"delivery-place.read",
+	"delivery-place.update",
+	"delivery-place.delete",
+	"payment-method.create",
+	"payment-method.read",
+	"payment-method.update",
+	"payment-method.delete",
+	"sales-channel.create",
+	"sales-channel.read",
+	"sales-channel.update",
+	"sales-channel.delete",
+	"region.read",
+	"shipping-cost.calculate",
+	"receipt.view",
+	"report.expenses.view",
+	"report.orders.view",
+	"report.products.view",
+	"report.payments-transactions.view",
+	"report.products-sold.view",
 ];
-
-/**
- * Set permission role Admin lama (= isi 007 + 012). Hanya dipakai seeder untuk membuat role kustom "Admin" bagi user
- * ADMIN lama bila belum ada; bukan template role bawaan.
- */
-export const LEGACY_ADMIN_PERMISSIONS: readonly PermissionCode[] = PERMISSIONS.map((x) => x.code).filter(
-	(code) => !ADMIN_EXCLUDED.includes(code),
-);
 
 const BRAND_USER_PERMISSIONS: PermissionCode[] = [
 	"auth.me",

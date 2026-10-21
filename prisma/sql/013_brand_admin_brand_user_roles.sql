@@ -3,6 +3,16 @@
 -- anggota yang memakainya tidak berubah aksesnya. Role diganti nama di tempat (id tetap), jadi tautan user_brand_roles
 -- tidak perlu dipindah. "Superadmin" adalah level platform (users.is_platform_admin), bukan role per brand.
 -- Idempoten: dijalankan ulang tidak mengubah apa pun. Harus sinkron dengan DEFAULT_ROLES di server/rbac/catalog.ts.
+--
+-- GAGAL KERAS (disengaja): bila sebuah brand sudah memiliki role BAWAAN "Brand Admin" di samping "Owner" bawaan
+-- (atau "Brand User" di samping "Staff" — mis. kode baru `ensureDefaultRoles` sempat berjalan sebelum file ini),
+-- langkah 2 melanggar unique "roles_brand_id_name_key" dan SELURUH file di-ROLLBACK (tidak dicatat). Ini lebih aman
+-- daripada melewati rename diam-diam: Owner yang tertinggal tidak lagi dihitung sebagai Brand Admin (aturan pemberian
+-- role & minimal satu Brand Admin), sementara Admin tetap diturunkan.
+-- Cara menyelesaikan (manual, per brand yang disebut di error): pindahkan anggota role baru ke role lama
+--   UPDATE user_brand_roles SET role_id = <id Owner> WHERE role_id = <id Brand Admin bawaan>;
+-- lalu hapus role "Brand Admin" bawaan yang kosong (role_permissions ikut terhapus via CASCADE); sama untuk
+-- "Brand User"/"Staff". Setelah itu jalankan ulang `npm run db:migrate`.
 
 -- 1. Role kustom yang kebetulan bernama "Brand Admin"/"Brand User" diberi akhiran agar tidak bentrok unique
 --    (brand_id, name) dengan role bawaan hasil rename di langkah 2.
@@ -11,18 +21,17 @@ SET "name" = "name" || ' (kustom)', "updated_at" = CURRENT_TIMESTAMP
 WHERE "is_default" = false
   AND "name" IN ('Brand Admin', 'Brand User');
 
--- 2. Owner → Brand Admin, Staff → Brand User (hanya role bawaan; dilewati bila brand sudah punya nama barunya).
-UPDATE "roles" r
+-- 2. Owner → Brand Admin, Staff → Brand User (hanya role bawaan). Sengaja TANPA pengecekan nama yang sudah ada:
+--    bentrok dengan role bawaan bernama baru harus gagal keras (lihat header).
+UPDATE "roles"
 SET "name" = 'Brand Admin', "updated_at" = CURRENT_TIMESTAMP
-WHERE r."name" = 'Owner'
-  AND r."is_default" = true
-  AND NOT EXISTS (SELECT 1 FROM "roles" x WHERE x."brand_id" = r."brand_id" AND x."name" = 'Brand Admin');
+WHERE "name" = 'Owner'
+  AND "is_default" = true;
 
-UPDATE "roles" r
+UPDATE "roles"
 SET "name" = 'Brand User', "updated_at" = CURRENT_TIMESTAMP
-WHERE r."name" = 'Staff'
-  AND r."is_default" = true
-  AND NOT EXISTS (SELECT 1 FROM "roles" x WHERE x."brand_id" = r."brand_id" AND x."name" = 'Brand User');
+WHERE "name" = 'Staff'
+  AND "is_default" = true;
 
 -- 3. Admin bawaan → role kustom warisan (nama & permission tetap).
 UPDATE "roles"

@@ -6,7 +6,9 @@ export const AddMemberBodySchema = z.object({
 	email: z.string({ required_error: "Email wajib diisi" }).trim().email("Email tidak valid"),
 	fullname: z.string().trim().min(1, "Nama tidak boleh kosong").max(100, "Nama maksimal 100 karakter").optional(),
 	phoneNumber: z.string().trim().regex(/^\d+$/, "Nomor telepon harus berupa angka").optional(),
-	password: z.string().min(8, "Password minimal 8 karakter").optional(),
+	// Hanya dipakai saat email belum terdaftar (user baru, minimal 8 karakter — dicek di service); untuk user lama
+	// field ini diabaikan apa pun nilainya.
+	password: z.unknown().optional(),
 	roleId: uuid("roleId"),
 });
 

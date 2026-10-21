@@ -1,6 +1,7 @@
 // Anggota brand aktif: daftar, tambah (user baru dibuat / user lama ditautkan), ganti role, keluarkan.
 // Tabel RBAC tidak di-scope otomatis, jadi semua query memakai basePrisma() dengan brandId terverifikasi dari ctx.
 import { ServiceResponse } from "@/server/common/models/serviceResponse";
+import { isRecordNotFound, isUniqueViolation } from "@/server/common/utils/prismaErrors";
 import { basePrisma } from "@/server/config/prisma";
 import {
 	type Actor,
@@ -16,6 +17,7 @@ import { StatusCodes } from "http-status-codes";
 import type { AddMemberInput, MemberView, NewMemberFields } from "./model";
 
 const BCRYPT_COST = 10;
+const MIN_PASSWORD_LENGTH = 8;
 
 const memberSelect = {
 	user: { select: { id: true, fullname: true, email: true, phoneNumber: true } },
@@ -35,6 +37,9 @@ const toView = (m: MemberRow): MemberView => ({
 const forbidden = (reason: string) => ServiceResponse.failure(`Forbidden - ${reason}`, null, StatusCodes.FORBIDDEN);
 const ownerOnly = () => forbidden("role Owner hanya bisa diberikan atau dicabut oleh Owner atau platform admin");
 const alreadyMember = () => ServiceResponse.failure("User sudah menjadi anggota brand ini", null, StatusCodes.CONFLICT);
+const emailTaken = () => ServiceResponse.failure("Email sudah terdaftar, coba lagi", null, StatusCodes.CONFLICT);
+const memberChanged = () =>
+	ServiceResponse.failure("Data anggota berubah, muat ulang lalu coba lagi", null, StatusCodes.CONFLICT);
 const lastOwner = () =>
 	ServiceResponse.failure("Brand minimal harus memiliki satu Owner", null, StatusCodes.BAD_REQUEST);
 
@@ -69,22 +74,19 @@ async function checkAssignable(actor: Actor, role: AssignableRole) {
  * Jalankan perubahan yang mengurangi jumlah Owner. Baris role Owner dikunci (FOR UPDATE) agar dua pencabutan
  * bersamaan tidak sama-sama lolos; ditolak bila tidak ada Owner lain selain `userId`.
  */
-async function withoutLosingLastOwner(
+async function withoutLosingLastOwner<T>(
 	brandId: string,
 	ownerRoleId: string,
 	userId: string,
-	mutate: (tx: Prisma.TransactionClient) => Promise<unknown>,
-) {
-	await basePrisma().$transaction(async (tx) => {
+	mutate: (tx: Prisma.TransactionClient) => Promise<T>,
+): Promise<T> {
+	return basePrisma().$transaction(async (tx) => {
 		await tx.$queryRaw`SELECT id FROM roles WHERE id = ${ownerRoleId}::uuid FOR UPDATE`;
 		const others = await tx.userBrandRole.count({ where: { brandId, roleId: ownerRoleId, userId: { not: userId } } });
 		if (others === 0) throw new LastOwnerError();
-		await mutate(tx);
+		return mutate(tx);
 	});
 }
-
-const isUniqueViolation = (error: unknown) =>
-	error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
 
 class MemberService {
 	public async list(brandId: string) {
@@ -105,7 +107,12 @@ class MemberService {
 		return this.attach(actor.brandId, role.id, input);
 	}
 
-	/** Tautkan (user lama) atau buat (user baru) anggota ke brand dengan role tertentu; role sudah diverifikasi pemanggil. */
+	/**
+	 * Tautkan (user lama) atau buat (user baru) anggota ke brand dengan role `roleId`, TANPA memeriksa role maupun hak
+	 * pemberi. Hanya boleh dipanggil setelah pemanggil memverifikasi bahwa `roleId` milik brand `brandId` dan bahwa
+	 * pelaku berhak memberikan role itu (lihat `add` dan `platformService.addOwner`). Jangan dipanggil langsung dari
+	 * request / route handler.
+	 */
 	public async attach(brandId: string, roleId: string, input: NewMemberFields) {
 		const db = basePrisma();
 		const existing = await db.user.findUnique({ where: { email: input.email }, select: { id: true } });
@@ -132,6 +139,14 @@ class MemberService {
 					StatusCodes.BAD_REQUEST,
 				);
 			}
+			// Panjang password hanya diwajibkan saat user baru dibuat (untuk user lama field ini diabaikan).
+			if (typeof input.password !== "string" || input.password.length < MIN_PASSWORD_LENGTH) {
+				return ServiceResponse.failure(
+					`Password minimal ${MIN_PASSWORD_LENGTH} karakter`,
+					null,
+					StatusCodes.BAD_REQUEST,
+				);
+			}
 			const password = await bcrypt.hash(input.password, BCRYPT_COST);
 			const member = await db.$transaction(async (tx) => {
 				const user = await tx.user.create({
@@ -151,7 +166,9 @@ class MemberService {
 			});
 			return ServiceResponse.success("Anggota berhasil ditambahkan", toView(member), StatusCodes.CREATED);
 		} catch (error) {
-			// Balapan: email dibuat / user ditautkan oleh request lain di antara pengecekan dan insert.
+			// Balapan dengan request lain di antara pengecekan dan insert: email yang sama baru saja didaftarkan
+			// (users.email), atau user yang sama baru saja ditautkan ke brand ini (user_brand_roles).
+			if (isUniqueViolation(error, "email")) return emailTaken();
 			if (isUniqueViolation(error)) return alreadyMember();
 			throw error;
 		}
@@ -170,23 +187,31 @@ class MemberService {
 		const denied = await checkAssignable(actor, role);
 		if (denied) return denied;
 
-		const update = (tx: Prisma.TransactionClient | ReturnType<typeof basePrisma>) =>
-			tx.userBrandRole.update({ where: { id: membership.id }, data: { roleId: role.id }, select: memberSelect });
-
 		if (wasOwner && !isOwnerRole(role)) {
 			try {
-				await withoutLosingLastOwner(actor.brandId, membership.role.id, userId, update);
+				const updated = await withoutLosingLastOwner(actor.brandId, membership.role.id, userId, (tx) =>
+					tx.userBrandRole.update({ where: { id: membership.id }, data: { roleId: role.id }, select: memberSelect }),
+				);
+				return ServiceResponse.success("Role anggota berhasil diubah", toView(updated));
 			} catch (error) {
 				if (error instanceof LastOwnerError) return lastOwner();
 				throw error;
 			}
-			const updated = await findMembership(actor.brandId, userId);
-			if (!updated) return notInBrand();
-			return ServiceResponse.success("Role anggota berhasil diubah", toView(updated));
 		}
 
-		const updated = await update(basePrisma());
-		return ServiceResponse.success("Role anggota berhasil diubah", toView(updated));
+		// Tulis kondisional: hanya bila role keanggotaan masih yang dibaca di atas (keputusan Owner/hak pemberi
+		// diambil dari role itu). Bila berubah di antara baca dan tulis (mis. baru dijadikan Owner), tolak.
+		try {
+			const updated = await basePrisma().userBrandRole.update({
+				where: { id: membership.id, roleId: membership.role.id },
+				data: { roleId: role.id },
+				select: memberSelect,
+			});
+			return ServiceResponse.success("Role anggota berhasil diubah", toView(updated));
+		} catch (error) {
+			if (isRecordNotFound(error)) return memberChanged();
+			throw error;
+		}
 	}
 
 	public async remove(actor: Actor, userId: string) {
@@ -196,19 +221,22 @@ class MemberService {
 		if (!membership) return notInBrand();
 
 		// Hanya keanggotaan di brand ini yang dihapus; akun user tetap ada.
-		const remove = (tx: Prisma.TransactionClient | ReturnType<typeof basePrisma>) =>
-			tx.userBrandRole.deleteMany({ where: { id: membership.id, brandId: actor.brandId } });
-
 		if (isOwnerRole(membership.role)) {
 			if (!(await actorIsOwner(actor))) return ownerOnly();
 			try {
-				await withoutLosingLastOwner(actor.brandId, membership.role.id, userId, remove);
+				await withoutLosingLastOwner(actor.brandId, membership.role.id, userId, (tx) =>
+					tx.userBrandRole.deleteMany({ where: { id: membership.id, brandId: actor.brandId } }),
+				);
 			} catch (error) {
 				if (error instanceof LastOwnerError) return lastOwner();
 				throw error;
 			}
 		} else {
-			await remove(basePrisma());
+			// Tulis kondisional (lihat changeRole): role berubah sejak dibaca → tolak, jangan hapus tanpa syarat.
+			const { count } = await basePrisma().userBrandRole.deleteMany({
+				where: { id: membership.id, brandId: actor.brandId, roleId: membership.role.id },
+			});
+			if (count === 0) return memberChanged();
 		}
 		return ServiceResponse.success("Anggota berhasil dikeluarkan dari brand", null);
 	}

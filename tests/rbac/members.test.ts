@@ -11,6 +11,7 @@ import * as memberIdRoute from "../../app/api/members/[userId]/route";
 import * as membersRoute from "../../app/api/members/route";
 import * as ordersRoute from "../../app/api/orders/route";
 import * as rolesRoute from "../../app/api/roles/route";
+import { isUniqueViolation } from "../../server/common/utils/prismaErrors";
 import { basePrisma } from "../../server/config/prisma";
 import { migrateTestDb } from "../helpers/db";
 import { call, loginAs, tokenFor } from "../helpers/http";
@@ -136,7 +137,29 @@ describe("API anggota brand", () => {
       json: { email: "baru@test.local", fullname: "Baru", password: "1234567", roleId: kasirRoleId },
     });
     assert.equal(short.status, 400);
+    assert.equal(short.body.message, "Password minimal 8 karakter");
     assert.equal(await basePrisma().user.count({ where: { email: "baru@test.local" } }), 0);
+  });
+
+  it("email sudah terdaftar: password diabaikan apa pun nilainya (pendek / bukan string) → 201", async () => {
+    const base = basePrisma();
+    for (const [email, password] of [
+      ["lama-pendek@test.local", "123"],
+      ["lama-angka@test.local", 12345],
+    ] as const) {
+      const user = await base.user.create({
+        data: { email, fullname: "Lama", password: await bcrypt.hash("password-lama", 10) },
+      });
+      const res = await call(membersRoute.POST, {
+        url: "/api/members",
+        token: ownerToken,
+        json: { email, password, roleId: roleIds.Staff },
+      });
+      assert.equal(res.status, 201, JSON.stringify(res.body));
+      assert.equal(res.body.responseObject.userId, user.id);
+      const after = await base.user.findUniqueOrThrow({ where: { id: user.id } });
+      assert.ok(await bcrypt.compare("password-lama", after.password ?? ""));
+    }
   });
 
   it("role brand lain / tidak ada → 404", async () => {
@@ -327,5 +350,62 @@ describe("API anggota brand", () => {
     assert.equal(badRole.status, 400);
     const badUser = await put("abc", ownerToken, { roleId: kasirRoleId });
     assert.equal(badUser.status, 400);
+  });
+
+  // ---------------------------------------------------------------- konkurensi
+  it("P2002 dibedakan: users.email vs user_brand_roles (meta.target)", async () => {
+    const base = basePrisma();
+    const emailErr = await base.user.create({ data: { email: ADMIN.email } }).catch((e: unknown) => e);
+    assert.equal(isUniqueViolation(emailErr, "email"), true);
+    const admin = await base.user.findUniqueOrThrow({ where: { email: ADMIN.email } });
+    const linkErr = await base.userBrandRole
+      .create({ data: { userId: admin.id, brandId, roleId: roleIds.Staff } })
+      .catch((e: unknown) => e);
+    assert.equal(isUniqueViolation(linkErr), true);
+    assert.equal(isUniqueViolation(linkErr, "email"), false);
+  });
+
+  it("dua penurunan Owner paralel (dua Owner) → tepat satu sukses, satu 400; brand tetap punya Owner", async () => {
+    const base = basePrisma();
+    const second = await base.user.create({
+      data: {
+        email: "owner-kedua@test.local",
+        fullname: "Owner Kedua",
+        userBrandRoles: { create: { brandId, roleId: roleIds.Owner } },
+      },
+    });
+    try {
+      const results = await Promise.all([
+        put(ownerId, platformToken, { roleId: roleIds.Admin }),
+        put(second.id, platformToken, { roleId: roleIds.Admin }),
+      ]);
+      const statuses = results.map((r) => r.status).sort();
+      assert.deepEqual(statuses, [200, 400], JSON.stringify(results.map((r) => r.body)));
+      assert.equal(results.find((r) => r.status === 400)?.body.message, "Brand minimal harus memiliki satu Owner");
+      assert.equal(await base.userBrandRole.count({ where: { brandId, roleId: roleIds.Owner } }), 1);
+    } finally {
+      // Pulihkan: superadmin kembali Owner, fixture dihapus.
+      await base.userBrandRole.update({
+        where: { userId_brandId: { userId: ownerId, brandId } },
+        data: { roleId: roleIds.Owner },
+      });
+      await base.user.delete({ where: { id: second.id } });
+    }
+  });
+
+  it("dua POST member paralel dengan email baru yang sama → satu 201, satu 409, tanpa 500", async () => {
+    const json = { email: "paralel@test.local", fullname: "Paralel", password: "panjang-sekali", roleId: roleIds.Staff };
+    const results = await Promise.all([
+      call(membersRoute.POST, { url: "/api/members", token: ownerToken, json }),
+      call(membersRoute.POST, { url: "/api/members", token: ownerToken, json }),
+    ]);
+    const statuses = results.map((r) => r.status).sort();
+    assert.deepEqual(statuses, [201, 409], JSON.stringify(results.map((r) => r.body)));
+    const conflict = results.find((r) => r.status === 409)?.body.message;
+    assert.ok(
+      ["Email sudah terdaftar, coba lagi", "User sudah menjadi anggota brand ini"].includes(conflict),
+      conflict,
+    );
+    assert.equal(await basePrisma().user.count({ where: { email: "paralel@test.local" } }), 1);
   });
 });

@@ -1,6 +1,7 @@
 // Role & katalog permission per brand. Tabel RBAC tidak di-scope otomatis oleh extension Prisma, jadi setiap query
 // memakai basePrisma() dan SELALU difilter dengan brandId terverifikasi dari ctx (bukan dari body).
 import { ServiceResponse } from "@/server/common/models/serviceResponse";
+import { isRecordNotFound, isUniqueViolation } from "@/server/common/utils/prismaErrors";
 import { basePrisma } from "@/server/config/prisma";
 import type { AuthUser } from "@/server/http/auth";
 import { BRAND_REF_NOT_FOUND } from "@/server/http/brandRefs";
@@ -107,9 +108,6 @@ const nameTaken = async (brandId: string, name: string, exceptId?: string) =>
 		}),
 	);
 
-const isUniqueViolation = (error: unknown) =>
-	error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002";
-
 class RoleService {
 	/** Katalog permission dikelompokkan per resource (urutan katalog). */
 	public listPermissions() {
@@ -187,6 +185,8 @@ class RoleService {
 			return ServiceResponse.success("Role berhasil diperbarui", toView(updated));
 		} catch (error) {
 			if (isUniqueViolation(error)) return duplicateName(input.name);
+			// Role dihapus oleh request lain di antara pengecekan dan update.
+			if (isRecordNotFound(error)) return notInBrand();
 			throw error;
 		}
 	}

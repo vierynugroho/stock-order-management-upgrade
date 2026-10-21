@@ -18,7 +18,7 @@ export const PUT = createHandler<Params>(
 	{
 		roles: ADMIN_ROLES,
 		nestedBody: true,
-		guards: [({ body, user }) => validateStock(body, user)],
+		guards: [({ body, access }) => validateStock(body, access)],
 		schema: UpdateProductRequestSchema,
 	},
 	async ({ params, body, files }) => {

@@ -1,9 +1,12 @@
 import { ServiceResponse } from "@/server/common/models/serviceResponse";
+import { type BrandAccess, resolveAccess } from "@/server/rbac/access";
+import type { PermissionCode } from "@/server/rbac/catalog";
 import type { Roles } from "@prisma/client";
 import { StatusCodes } from "http-status-codes";
 import type { NextRequest } from "next/server";
 import type { ZodError, ZodSchema } from "zod/v3";
-import { type AuthUser, authenticate, authorizeRoles } from "./auth";
+import { type AuthUser, authenticate } from "./auth";
+import { runWithContext } from "./context";
 import { type ParsedQuery, type UploadedFiles, parseBody, parseNestedBody, parseQuery } from "./request";
 
 type Params = Record<string, string>;
@@ -17,12 +20,24 @@ export interface HandlerContext<P extends Params = Params> {
 	body: any;
 	files: UploadedFiles;
 	user?: AuthUser;
+	// Brand aktif yang sudah diverifikasi (null = tanpa brand / route tanpa auth). Sama dengan brandId konteks.
+	brandId: string | null;
+	access: BrandAccess | null;
 }
 
 type Guard<P extends Params> = (ctx: HandlerContext<P>) => Promise<ServiceResponse<unknown> | null>;
 
 interface HandlerOptions<P extends Params> {
-	// Pengganti authenticate + authorizeRoles([...])
+	// Cukup login (mis. auth/current). Brand aktif bersifat opsional; bila ada dan valid, `access` terisi.
+	auth?: true;
+	// Wajib login + brand aktif + keanggotaan + kode permission ini.
+	permission?: PermissionCode;
+	// Wajib login sebagai platform admin.
+	platformAdmin?: true;
+	/**
+	 * @deprecated Diganti `permission` (dihapus di Task 6). Sementara ini berarti: login + brand aktif + anggota
+	 * brand tersebut, tanpa cek kode permission. Isi array diabaikan.
+	 */
 	roles?: Roles[];
 	// Pengganti validateRequest(schema), divalidasi terhadap { body, query, params }
 	schema?: ZodSchema;
@@ -47,6 +62,10 @@ const formatValidationError = (err: unknown) => {
 	return err;
 };
 
+const noActiveBrand = () => ServiceResponse.failure("Brand aktif belum dipilih", null, StatusCodes.FORBIDDEN);
+const missingPermission = (code: PermissionCode) =>
+	ServiceResponse.failure(`Forbidden - tidak memiliki izin ${code}`, null, StatusCodes.FORBIDDEN);
+
 export const createHandler = <P extends Params = Params>(
 	options: HandlerOptions<P>,
 	handle: (ctx: HandlerContext<P>) => Promise<HandlerResult>,
@@ -56,34 +75,60 @@ export const createHandler = <P extends Params = Params>(
 			const params = ((await context?.params) ?? {}) as P;
 			const query = parseQuery(req.nextUrl.searchParams);
 
+			const needsBrand = Boolean(options.permission || options.roles);
+			const needsAuth = needsBrand || Boolean(options.auth || options.platformAdmin);
+
 			let user: AuthUser | undefined;
-			if (options.roles) {
+			let access: BrandAccess | null = null;
+			if (needsAuth) {
 				const auth = await authenticate(req);
 				if (auth.error) return json(auth.error);
-				const forbidden = authorizeRoles(auth.user, options.roles);
-				if (forbidden) return json(forbidden);
 				user = auth.user;
-			}
 
-			const parsed = await parseBody(req);
-			const body = options.nestedBody ? parseNestedBody(parsed.body) : parsed.body;
-			const ctx: HandlerContext<P> = { req, params, query, body, files: parsed.files, user };
+				if (needsBrand) {
+					if (!user.activeBrandId) return json(noActiveBrand());
+					access = await resolveAccess(user, user.activeBrandId);
+					if (!access) return json(noActiveBrand());
+					if (options.permission && !access.permissions.includes(options.permission)) {
+						return json(missingPermission(options.permission));
+					}
+				} else if (user.activeBrandId) {
+					access = await resolveAccess(user, user.activeBrandId);
+				}
 
-			for (const guard of options.guards ?? []) {
-				const failure = await guard(ctx);
-				if (failure) return json(failure);
-			}
-
-			if (options.schema) {
-				try {
-					await options.schema.parseAsync({ body, query, params });
-				} catch (err) {
-					return json(ServiceResponse.failure("Validation Error", formatValidationError(err), StatusCodes.BAD_REQUEST));
+				if (options.platformAdmin && !user.isPlatformAdmin) {
+					return json(ServiceResponse.failure("Forbidden - khusus platform admin", null, StatusCodes.FORBIDDEN));
 				}
 			}
 
-			const result = await handle(ctx);
-			return result instanceof Response ? result : json(result);
+			const brandId = access?.brand.id ?? null;
+			const run = async (): Promise<Response> => {
+				const parsed = await parseBody(req);
+				const body = options.nestedBody ? parseNestedBody(parsed.body) : parsed.body;
+				const ctx: HandlerContext<P> = { req, params, query, body, files: parsed.files, user, brandId, access };
+
+				for (const guard of options.guards ?? []) {
+					const failure = await guard(ctx);
+					if (failure) return json(failure);
+				}
+
+				if (options.schema) {
+					try {
+						await options.schema.parseAsync({ body, query, params });
+					} catch (err) {
+						return json(
+							ServiceResponse.failure("Validation Error", formatValidationError(err), StatusCodes.BAD_REQUEST),
+						);
+					}
+				}
+
+				const result = await handle(ctx);
+				return result instanceof Response ? result : json(result);
+			};
+
+			// Semua yang bisa menyentuh DB (body, guard, schema, handler) berjalan di dalam konteks request agar
+			// Prisma ter-scope ke brand aktif. Route tanpa auth (health-check, login) berjalan tanpa konteks.
+			return user ? await runWithContext({ userId: user.id, brandId }, run) : await run();
 		} catch (error) {
 			console.error(error);
 			return json(

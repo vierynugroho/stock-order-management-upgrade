@@ -1,0 +1,57 @@
+// Helper HTTP untuk test: memanggil route handler Next.js secara langsung dengan NextRequest asli dan
+// `{ params: Promise }` — jalur yang sama dengan yang dipakai Next saat runtime.
+import "./testEnv";
+import { NextRequest } from "next/server";
+import { POST as loginRoute } from "../../app/api/auth/login/route";
+import { signToken } from "../../server/http/auth";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type RouteHandler = (req: NextRequest, context: { params: Promise<any> }) => Response | Promise<Response>;
+
+export type CallOptions = {
+  method?: string;
+  url?: string;
+  token?: string;
+  json?: unknown;
+  form?: FormData;
+  params?: Record<string, string>;
+};
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function call(handler: RouteHandler, opts: CallOptions = {}): Promise<{ status: number; body: any }> {
+  const method = opts.method ?? (opts.json !== undefined || opts.form ? "POST" : "GET");
+  const url = new URL(opts.url ?? "/api/test", "http://localhost:3000");
+  const headers = new Headers();
+  if (opts.token) headers.set("authorization", `Bearer ${opts.token}`);
+
+  let body: BodyInit | undefined;
+  if (opts.form) {
+    body = opts.form; // content-type multipart beserta boundary diisi otomatis
+  } else if (opts.json !== undefined) {
+    headers.set("content-type", "application/json");
+    body = JSON.stringify(opts.json);
+  }
+
+  const req = new NextRequest(url, { method, headers, body });
+  const res = await handler(req, { params: Promise.resolve(opts.params ?? {}) });
+  const text = await res.text();
+  let parsed: unknown = text;
+  try {
+    parsed = text ? JSON.parse(text) : null;
+  } catch {
+    // bukan JSON (mis. file excel) — kembalikan teks mentah
+  }
+  return { status: res.status, body: parsed };
+}
+
+/** Login lewat route `POST /api/auth/login` dan kembalikan token. */
+export async function loginAs(email: string, password: string): Promise<string> {
+  const res = await call(loginRoute, { url: "/api/auth/login", json: { email, password } });
+  if (res.status !== 200) throw new Error(`login ${email} gagal: ${res.status} ${JSON.stringify(res.body)}`);
+  return res.body.responseObject.token as string;
+}
+
+/** Terbitkan token langsung (tanpa login) untuk user & brand aktif tertentu. */
+export function tokenFor(userId: string, activeBrandId: string | null): string {
+  return signToken({ id: userId, activeBrandId });
+}

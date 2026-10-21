@@ -1,20 +1,19 @@
 import { ServiceResponse } from "@/server/common/models/serviceResponse";
 import type { UpdateProductType } from "@/server/modules/product/productModel";
 import { prismaClient } from "@/server/config/prisma";
-import { Roles } from "@prisma/client";
+import type { BrandAccess } from "@/server/rbac/access";
 import { StatusCodes } from "http-status-codes";
-import type { AuthUser } from "./auth";
 
-// Port dari middleware validateStock.
+// Port dari middleware validateStock. Semantik lama "role ADMIN tidak boleh menaikkan stok" menjadi
+// "user tanpa permission shop.manage tidak boleh menaikkan stok" (Owner punya, Admin tidak).
 export const validateStock = async (
 	body: Record<string, unknown>,
-	user: AuthUser | undefined,
+	access: BrandAccess | null,
 ): Promise<ServiceResponse<unknown> | null> => {
 	try {
 		const { productVariants } = body as UpdateProductType;
-		const userRole = user?.role;
 
-		if (userRole === Roles.ADMIN) {
+		if (!access?.permissions.includes("shop.manage")) {
 			const ids = productVariants?.map((v) => v.id);
 			const foundVariants = await prismaClient().productVariant.findMany({
 				where: { id: { in: ids } },

@@ -1,6 +1,5 @@
 import { ServiceResponse } from "@/server/common/models/serviceResponse";
-import { prismaClient } from "@/server/config/prisma";
-import type { Roles } from "@prisma/client";
+import { basePrisma } from "@/server/config/prisma";
 import { StatusCodes } from "http-status-codes";
 import jwt from "jsonwebtoken";
 
@@ -8,12 +7,27 @@ export interface AuthUser {
 	id: string;
 	fullname: string;
 	email: string;
-	role: Roles;
+	isPlatformAdmin: boolean;
+	activeBrandId: string | null;
 }
 
 export type AuthResult = { user: AuthUser; error?: never } | { user?: never; error: ServiceResponse<null> };
 
-// Port dari middleware authenticate.
+export type TokenPayload = { id: string; activeBrandId: string | null };
+
+const jwtSecret = () => process.env.JWT_SECRET || "secret";
+
+/** Terbitkan JWT `{ id, activeBrandId }` (masa berlaku 1 hari). Permission tidak disematkan di token. */
+export const signToken = (payload: TokenPayload): string =>
+	jwt.sign({ id: payload.id, activeBrandId: payload.activeBrandId }, jwtSecret(), { expiresIn: "1d" });
+
+const invalidToken = (): AuthResult => ({
+	error: ServiceResponse.failure("Unauthorized - Token tidak valid", null, StatusCodes.UNAUTHORIZED),
+});
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// Port dari middleware authenticate. Token format lama `{ id }` tetap valid dengan activeBrandId = null.
 export const authenticate = async (req: Request): Promise<AuthResult> => {
 	const authHeader = req.headers.get("authorization");
 
@@ -25,49 +39,38 @@ export const authenticate = async (req: Request): Promise<AuthResult> => {
 
 	const token = authHeader.split(" ")[1];
 
+	let decoded: { id?: unknown; activeBrandId?: unknown };
 	try {
-		const decoded = jwt.verify(token, process.env.JWT_SECRET || "secret") as { id: string; role: Roles };
-
-		const user = await prismaClient().user.findUnique({
-			where: { id: decoded.id },
-			select: {
-				id: true,
-				email: true,
-				fullname: true,
-				role: true,
-			},
-		});
-
-		if (!user) {
-			return { error: ServiceResponse.failure("User tidak ditemukan", null, StatusCodes.NOT_FOUND) };
-		}
-
-		return {
-			user: {
-				id: user.id,
-				email: user.email || "",
-				fullname: user.fullname || "",
-				role: user.role as Roles,
-			},
-		};
+		decoded = jwt.verify(token, jwtSecret()) as typeof decoded;
 	} catch (error) {
 		if (error instanceof jwt.TokenExpiredError) {
 			return {
 				error: ServiceResponse.failure("Unauthorized - Token telah kadaluarsa", null, StatusCodes.UNAUTHORIZED),
 			};
 		}
-		if (error instanceof jwt.JsonWebTokenError) {
-			return { error: ServiceResponse.failure("Unauthorized - Token tidak valid", null, StatusCodes.UNAUTHORIZED) };
-		}
+		if (error instanceof jwt.JsonWebTokenError) return invalidToken();
 		throw error;
 	}
-};
 
-// Port dari middleware authorizeRoles. Sama seperti versi Express, saat ini hanya memastikan user punya role;
-// daftar allowedRoles belum dicocokkan.
-export const authorizeRoles = (user: AuthUser, _allowedRoles: Roles[]): ServiceResponse<null> | null => {
-	if (!user.role) {
-		return ServiceResponse.failure("Unauthorized - Role tidak tersedia", null, StatusCodes.UNAUTHORIZED);
+	// id bukan uuid akan membuat Prisma melempar error (500); perlakukan sebagai token tidak valid.
+	if (typeof decoded?.id !== "string" || !UUID_RE.test(decoded.id)) return invalidToken();
+
+	const user = await basePrisma().user.findUnique({
+		where: { id: decoded.id },
+		select: { id: true, email: true, fullname: true, isPlatformAdmin: true },
+	});
+
+	if (!user) {
+		return { error: ServiceResponse.failure("User tidak ditemukan", null, StatusCodes.NOT_FOUND) };
 	}
-	return null;
+
+	return {
+		user: {
+			id: user.id,
+			email: user.email || "",
+			fullname: user.fullname || "",
+			isPlatformAdmin: user.isPlatformAdmin,
+			activeBrandId: typeof decoded.activeBrandId === "string" ? decoded.activeBrandId : null,
+		},
+	};
 };

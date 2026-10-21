@@ -1,5 +1,5 @@
 import { ServiceResponse } from "@/server/common/models/serviceResponse";
-import { prismaClient } from "@/server/config/prisma";
+import { prismaClient, withBrand } from "@/server/config/prisma";
 import { logger } from "@/server/common/utils/logger";
 import { StatusCodes } from "http-status-codes";
 import type { CreateDeliveryPlaceType, UpdateDeliveryPlaceType } from "./model";
@@ -35,7 +35,7 @@ class DeliveryPlaceService {
 	public create = async (data: CreateDeliveryPlaceType["body"]) => {
 		try {
 			const result = await prismaClient().deliveryPlace.create({
-				data,
+				data: withBrand(data),
 			});
 
 			return ServiceResponse.success("Berhasil membuat data asal pengiriman", result, StatusCodes.CREATED);

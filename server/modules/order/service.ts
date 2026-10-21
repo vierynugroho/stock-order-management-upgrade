@@ -2,7 +2,7 @@ import { ServiceResponse } from "@/server/common/models/serviceResponse";
 import type { OrderWithRelations } from "@/server/common/types/orderExport";
 import { exportData } from "@/server/common/utils/dataExporter";
 import { importData } from "@/server/common/utils/dataImporter";
-import { prismaClient } from "@/server/config/prisma";
+import { prismaClient, withBrand } from "@/server/config/prisma";
 import { logger } from "@/server/common/utils/logger";
 import { StatusCodes } from "http-status-codes";
 import { v4 as uuidv4 } from "uuid";
@@ -807,7 +807,7 @@ class OrderService {
       const result = await prisma.$transaction(async (tx) => {
         // Langkah 1: Buat order
         const createdOrder = await tx.order.create({
-          data: {
+          data: withBrand({
             ordererCustomerId: data.order.ordererCustomerId,
             deliveryTargetCustomerId: data.order.deliveryTargetCustomerId,
             deliveryPlaceId: data.order.deliveryPlaceId,
@@ -816,7 +816,7 @@ class OrderService {
               ? new Date(data.order.orderDate)
               : undefined,
             note: data.order.note,
-          },
+          }),
         });
 
         // Langkah 2: Ambil data customer untuk menentukan kategori harga
@@ -2203,7 +2203,7 @@ class OrderService {
             let ordererCustomerId = ordererCustomer?.id;
             if (!ordererCustomer) {
               const newOrdererCustomer = await prismaClient().customer.create({
-                data: {
+                data: withBrand({
                   id: uuidv4(),
                   name: item.OrdererCustomer as string,
                   category: "CUSTOMER" as CustomerCategories,
@@ -2215,7 +2215,7 @@ class OrderService {
                   postalCode: "",
                   phoneNumber: "",
                   email: "",
-                },
+                }),
               });
               ordererCustomerId = newOrdererCustomer.id;
             }
@@ -2235,7 +2235,7 @@ class OrderService {
             if (!deliveryTargetCustomer) {
               const newDeliveryTargetCustomer =
                 await prismaClient().customer.create({
-                  data: {
+                  data: withBrand({
                     id: uuidv4(),
                     name: item.DeliveryTargetCustomer as string,
                     category: "CUSTOMER" as CustomerCategories,
@@ -2247,7 +2247,7 @@ class OrderService {
                     postalCode: "",
                     phoneNumber: "",
                     email: "",
-                  },
+                  }),
                 });
               deliveryTargetCustomerId = newDeliveryTargetCustomer.id;
             }
@@ -2266,14 +2266,14 @@ class OrderService {
             if (!deliveryPlace) {
               const newDeliveryPlace =
                 await prismaClient().deliveryPlace.create({
-                  data: {
+                  data: withBrand({
                     id: uuidv4(),
                     name: item.OrdererCustomer as string,
                     address: "",
                     subdistrict: "",
                     phoneNumber: "",
                     email: "",
-                  },
+                  }),
                 });
               deliveryPlaceId = newDeliveryPlace.id;
             }
@@ -2291,11 +2291,11 @@ class OrderService {
             let salesChannelId = salesChannel?.id;
             if (!salesChannel) {
               const newSalesChannel = await prismaClient().salesChannel.create({
-                data: {
+                data: withBrand({
                   id: uuidv4(),
                   name: item.SalesChannel as string,
                   isActive: true,
-                },
+                }),
               });
               salesChannelId = newSalesChannel.id;
             }
@@ -2314,13 +2314,13 @@ class OrderService {
             if (!paymentMethod) {
               const newPaymentMethod =
                 await prismaClient().paymentMethod.create({
-                  data: {
+                  data: withBrand({
                     id: uuidv4(),
                     name: null,
                     bankName: item.OrderDetail?.PaymentMethod as string,
                     bankBranch: null,
                     accountNumber: null,
-                  },
+                  }),
                 });
               paymentMethodId = newPaymentMethod.id;
             }
@@ -2373,7 +2373,7 @@ class OrderService {
                   let productId = foundProduct?.id;
                   if (!foundProduct) {
                     const newProduct = await prismaClient().product.create({
-                      data: {
+                      data: withBrand({
                         id: uuidv4(),
                         name: product.productName,
                         type: "BARANG_STOK_SENDIRI",
@@ -2384,7 +2384,7 @@ class OrderService {
                             stock: 0,
                           })),
                         },
-                      },
+                      }),
                     });
                     productId = newProduct.id;
                   }
@@ -2402,7 +2402,7 @@ class OrderService {
             const generated_order_detail_id = uuidv4();
 
             await prismaClient().order.create({
-              data: {
+              data: withBrand({
                 id: generated_order_id,
                 ordererCustomerId: ordererCustomerId,
                 deliveryTargetCustomerId: deliveryTargetCustomerId,
@@ -2457,7 +2457,7 @@ class OrderService {
                     },
                   },
                 },
-              },
+              }),
             });
           }
         },

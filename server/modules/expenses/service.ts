@@ -1,7 +1,7 @@
 import { ServiceResponse } from "@/server/common/models/serviceResponse";
 import { exportData } from "@/server/common/utils/dataExporter";
 import { importData } from "@/server/common/utils/dataImporter";
-import { prismaClient } from "@/server/config/prisma";
+import { prismaClient, withBrand } from "@/server/config/prisma";
 import { logger } from "@/server/common/utils/logger";
 import { StatusCodes } from "http-status-codes";
 import type { Expense, Prisma } from "@prisma/client";
@@ -27,11 +27,11 @@ class ExpenseService {
         : undefined;
 
       const result = await prismaClient().expense.create({
-        data: {
+        data: withBrand({
           ...data,
           expenseDate,
           totalPrice,
-        },
+        }),
       });
 
       return ServiceResponse.success(
@@ -358,7 +358,7 @@ class ExpenseService {
 
   public importExpenses = async (file: Buffer) => {
     try {
-      const importResult = await importData<Prisma.ExpenseCreateInput>(
+      const importResult = await importData<Omit<Prisma.ExpenseCreateManyInput, "brandId">>(
         file,
         (row, index) => ({
           itemName: row["Nama Item"] as string,
@@ -409,7 +409,7 @@ class ExpenseService {
           });
 
           return prismaClient().expense.createMany({
-            data: validatedData,
+            data: validatedData.map((d) => withBrand(d)),
             skipDuplicates: true,
           });
         },

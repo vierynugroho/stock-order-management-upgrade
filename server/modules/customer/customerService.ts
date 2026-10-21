@@ -2,7 +2,7 @@ import { URLSearchParams } from "node:url";
 import { ServiceResponse } from "@/server/common/models/serviceResponse";
 import { exportData } from "@/server/common/utils/dataExporter";
 import { importData } from "@/server/common/utils/dataImporter";
-import { prismaClient } from "@/server/config/prisma";
+import { prismaClient, withBrand } from "@/server/config/prisma";
 import { StatusCodes } from "http-status-codes";
 import type {
   Customer,
@@ -203,7 +203,7 @@ export class CustomerService {
         req.postalCode,
       );
       const response = await prismaClient().customer.create({
-        data: { ...req, destinationId },
+        data: withBrand({ ...req, destinationId }),
       });
 
       return ServiceResponse.success(
@@ -429,7 +429,7 @@ export class CustomerService {
 
   public importCustomers = async (file: Buffer) => {
     try {
-      const importResult = await importData<Prisma.CustomerCreateInput>(
+      const importResult = await importData<Omit<Prisma.CustomerCreateManyInput, "brandId">>(
         file,
         (row, index) => ({
           name: (row.Nama as string).toString() ?? null,
@@ -448,7 +448,7 @@ export class CustomerService {
         }),
         async (data) => {
           return prismaClient().customer.createMany({
-            data,
+            data: data.map((d) => withBrand(d)),
             skipDuplicates: true,
           });
         },

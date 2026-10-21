@@ -7,7 +7,8 @@ import { generateBarcode } from "@/server/common/utils/bwipService";
 import { exportData } from "@/server/common/utils/dataExporter";
 import { importData } from "@/server/common/utils/dataImporter";
 import { env } from "@/server/common/utils/envConfig";
-import { prismaClient } from "@/server/config/prisma";
+import { prismaClient, withBrandConnect } from "@/server/config/prisma";
+import { requireBrandId } from "@/server/http/context";
 import { StatusCodes } from "http-status-codes";
 import chunk from "lodash.chunk";
 import type {
@@ -414,7 +415,7 @@ class ProductService {
       let newProduct: Partial<Product> = {};
       // Use transaction to ensure data consistency across related tables
       await prismaClient().$transaction(
-        async (tx: Prisma.TransactionClient) => {
+        async (tx) => {
           // Generate barcode
           let barcodeUrl: string | null = null;
           if (req.product?.name) {
@@ -458,7 +459,7 @@ class ProductService {
 
           const { categoryId, ...productDataWithoutCategoryId } = req.product;
 
-          const createDataProduct: Prisma.ProductCreateInput = {
+          const createDataProduct: Omit<Prisma.ProductCreateInput, "brand"> = {
             ...productDataWithoutCategoryId,
             isPublish: Boolean(req.product.isPublish),
             category: categoryId ? { connect: { id: categoryId } } : undefined,
@@ -469,10 +470,10 @@ class ProductService {
 
           // Create the main product record
           newProduct = (await tx.product.create({
-            data: {
+            data: withBrandConnect({
               ...createDataProduct,
               ProductDiscount: { create: req.productDiscount ?? undefined },
-            },
+            }),
           })) as Product;
 
           // Create all product variants in parallel for better performance
@@ -611,7 +612,7 @@ class ProductService {
       let responseData: Product;
       // Use transaction to ensure data consistency during update
       await prismaClient().$transaction(
-        async (tx: Prisma.TransactionClient) => {
+        async (tx) => {
           // Update main product information
           responseData = (await tx.product.update({
             where: { id: productId },
@@ -928,7 +929,8 @@ class ProductService {
 
   public importProducts = async (file: Buffer) => {
     try {
-      const importResult = await importData<Prisma.ProductCreateInput>(
+      const brandId = requireBrandId();
+      const importResult = await importData<Omit<Prisma.ProductCreateInput, "brand">>(
         file,
         (row) => {
           const categoryName = row.Kategori as string | undefined;
@@ -982,15 +984,14 @@ class ProductService {
             };
           }
 
-          const productData: Prisma.ProductCreateInput = {
+          const productData: Omit<Prisma.ProductCreateInput, "brand"> = {
             name: row["Nama Produk"] ? String(row["Nama Produk"]) : null,
-            // TODO: sejak skema multi-brand, Category unik per (brandId, name) sehingga where { name } gagal saat runtime.
-            // @ts-expect-error bug bawaan dari backend Express, belum diperbaiki saat migrasi
+            // Category unik per (brandId, name): cari/buat kategori milik brand aktif.
             category: categoryName
               ? {
                   connectOrCreate: {
-                    create: { name: categoryName },
-                    where: { name: categoryName },
+                    create: { name: categoryName, brandId },
+                    where: { brandId_name: { brandId, name: categoryName } },
                   },
                 }
               : undefined,
@@ -1026,7 +1027,7 @@ class ProductService {
             await Promise.all(
               batch.map((product) =>
                 prismaClient().product.create({
-                  data: product,
+                  data: withBrandConnect(product),
                   include: {
                     productVariants: {
                       include: {

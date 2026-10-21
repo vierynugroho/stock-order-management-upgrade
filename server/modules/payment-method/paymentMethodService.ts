@@ -1,5 +1,5 @@
 import { ServiceResponse } from "@/server/common/models/serviceResponse";
-import { prismaClient } from "@/server/config/prisma";
+import { prismaClient, withBrand } from "@/server/config/prisma";
 import { StatusCodes } from "http-status-codes";
 import type { CreatePaymentMethodType, UpdatePaymentMethodType } from "./paymentMethodModel";
 
@@ -55,7 +55,7 @@ class PaymentMethodService {
 				return ServiceResponse.failure("Payment method already exist", null, StatusCodes.BAD_REQUEST);
 			}
 
-			await prismaClient().paymentMethod.create({ data: req });
+			await prismaClient().paymentMethod.create({ data: withBrand(req) });
 
 			return ServiceResponse.success("Payment method created successfully", null, StatusCodes.CREATED);
 		} catch (ex) {

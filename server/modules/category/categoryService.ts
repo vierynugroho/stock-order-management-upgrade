@@ -1,5 +1,5 @@
 import { ServiceResponse } from "@/server/common/models/serviceResponse";
-import { prismaClient } from "@/server/config/prisma";
+import { prismaClient, withBrand } from "@/server/config/prisma";
 import { StatusCodes } from "http-status-codes";
 import type { CreateCategoryType } from "./categoryModel";
 
@@ -34,7 +34,7 @@ class CategoryService {
 				return ServiceResponse.failure("Category is exist", null, StatusCodes.BAD_REQUEST);
 			}
 
-			const newCategory = await prismaClient().category.create({ data: { ...req } });
+			const newCategory = await prismaClient().category.create({ data: withBrand({ ...req }) });
 
 			return ServiceResponse.success("Category retrieved successfully", newCategory, StatusCodes.CREATED);
 		} catch (ex) {

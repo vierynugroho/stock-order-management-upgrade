@@ -1,5 +1,5 @@
 import { ServiceResponse } from "@/server/common/models/serviceResponse";
-import { prismaClient } from "@/server/config/prisma";
+import { prismaClient, withBrand } from "@/server/config/prisma";
 import { StatusCodes } from "http-status-codes";
 import type { CreateSalesChannelType, UpdateSalesChannelType } from "./salesChannelModel";
 
@@ -52,7 +52,7 @@ class SalesChannelService {
 				return ServiceResponse.failure("Sales channel already exist", null, StatusCodes.BAD_REQUEST);
 			}
 
-			await prismaClient().salesChannel.create({ data: req });
+			await prismaClient().salesChannel.create({ data: withBrand(req) });
 
 			return ServiceResponse.success("Sales channel created successfully", null, StatusCodes.CREATED);
 		} catch (ex) {

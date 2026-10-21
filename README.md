@@ -15,6 +15,7 @@ API yang sebelumnya berada di project Express (`albana-clodi-backend`) sekarang 
 - `server/modules/` — model & service per modul (dipindah dari backend)
 - `prisma/` — schema, file migrasi SQL (`prisma/sql/*.sql`, lihat `prisma/sql/README.md`), seeders, dan data region untuk seeder
 - `scripts/migrate.mts` — runner migrasi SQL (`npm run db:migrate`), mencatat file yang sudah berjalan di tabel `sql_migrations`
+- Backlog: `createHandler` masih meneruskan body mentah (bukan hasil parse zod) ke handler — ditunda karena berisiko membuang field yang dipakai service tapi tidak dideklarasikan di schema; sementara itu `scalarOnly` (`server/http/sanitize.ts`) dan pemilihan field eksplisit di service menjadi pengaman.
 
 Setup:
 1. Salin `.env.example` ke `.env`, lalu isi variabel database, JWT, dan Raja Ongkir.

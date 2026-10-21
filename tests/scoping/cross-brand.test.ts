@@ -20,7 +20,7 @@ import * as reportTransactionsRoute from "../../app/api/reports/transactions/rou
 import * as shopRoute from "../../app/api/shop/route";
 import { basePrisma } from "../../server/config/prisma";
 import { runWithContext } from "../../server/http/context";
-import { reportService } from "../../server/modules/report/service";
+import { reportService, sumOrdersFinalPrice } from "../../server/modules/report/service";
 import { migrateTestDb } from "../helpers/db";
 import { call, loginAs, tokenFor } from "../helpers/http";
 
@@ -430,6 +430,31 @@ describe("isolasi lintas brand", () => {
     assert.equal(productB.categoryId, B.categoryId);
   });
 
+  it("PUT customer/category dengan `id` lain di body → sukses, id baris tidak berubah", async () => {
+    const otherId = randomUUID();
+    const resCustomer = await call(customerIdRoute.PUT, {
+      method: "PUT",
+      url: `/api/customers/${A.customerId}`,
+      token: ownerA,
+      params: { id: A.customerId },
+      json: { name: "Customer A", id: otherId },
+    });
+    assert.equal(resCustomer.status, 200, JSON.stringify(resCustomer.body));
+    assert.ok(await basePrisma().customer.findUnique({ where: { id: A.customerId } }));
+    assert.equal(await basePrisma().customer.findUnique({ where: { id: otherId } }), null);
+
+    const resCategory = await call(categoryIdRoute.PUT, {
+      method: "PUT",
+      url: `/api/categories/${A.categoryId}`,
+      token: ownerA,
+      params: { id: A.categoryId },
+      json: { name: "Kategori A Cross 3", id: otherId },
+    });
+    assert.equal(resCategory.body.success, true, JSON.stringify(resCategory.body));
+    assert.ok(await basePrisma().category.findUnique({ where: { id: A.categoryId } }));
+    assert.equal(await basePrisma().category.findUnique({ where: { id: otherId } }), null);
+  });
+
   // ---------------------------------------------------------------- export & laporan
   it("GET /api/orders/export/excel tidak memuat order brand B", async () => {
     const text = await exportText(ownerA);
@@ -454,6 +479,23 @@ describe("isolasi lintas brand", () => {
     await createOrder({ brandId: brandB, ...B, code: "B-SECOND", finalPrice: 7000000 });
     assert.equal(await get(ownerA), a1);
     assert.equal(await get(ownerB), b1 + 7000000 - 1000);
+  });
+
+  it("raw SQL total order (summaryOrders) hanya menjumlah order brand yang diminta", async () => {
+    const expected = async (brandId: string) =>
+      (await basePrisma().orderDetail.aggregate({ _sum: { finalPrice: true }, where: { Order: { brandId } } }))._sum
+        .finalPrice ?? 0;
+    const raw = (brandId: string) =>
+      runWithContext({ userId: "x", brandId }, async () => Number((await sumOrdersFinalPrice(brandId))[0].total_amount ?? 0));
+
+    const a1 = await raw(defaultBrandId);
+    assert.equal(a1, await expected(defaultBrandId));
+    assert.ok(a1 > 0, "brand default punya order fixture");
+
+    // order baru di brand B tidak memengaruhi hasil brand default
+    await createOrder({ brandId: brandB, ...B, code: "B-RAW-SUM", finalPrice: 1234567 });
+    assert.equal(await raw(defaultBrandId), a1);
+    assert.equal(await raw(brandB), await expected(brandB));
   });
 
   it("laporan dengan raw SQL menolak berjalan tanpa brand aktif", async () => {

@@ -1,4 +1,4 @@
-import { scalarOnly } from "@/server/http/brandRefs";
+import { scalarOnly } from "@/server/http/sanitize";
 import { ServiceResponse } from "@/server/common/models/serviceResponse";
 import { prismaClient, withBrand } from "@/server/config/prisma";
 import { logger } from "@/server/common/utils/logger";

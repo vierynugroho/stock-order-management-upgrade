@@ -1,4 +1,4 @@
-import { scalarOnly } from "@/server/http/brandRefs";
+import { scalarOnly } from "@/server/http/sanitize";
 import { ServiceResponse } from "@/server/common/models/serviceResponse";
 import { exportData } from "@/server/common/utils/dataExporter";
 import { importData } from "@/server/common/utils/dataImporter";

@@ -4,7 +4,7 @@ import { exportData } from "@/server/common/utils/dataExporter";
 import { importData } from "@/server/common/utils/dataImporter";
 import { prismaClient, withBrand } from "@/server/config/prisma";
 import { logger } from "@/server/common/utils/logger";
-import { type BrandRefs, assertBrandRefs } from "@/server/http/brandRefs";
+import { type BrandRefs, asList, asRecord, assertBrandRefs } from "@/server/http/brandRefs";
 import { StatusCodes } from "http-status-codes";
 import { v4 as uuidv4 } from "uuid";
 import {
@@ -22,39 +22,35 @@ interface GetAllOrdersParams {
   week?: string;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const list = (value: unknown): any[] => (Array.isArray(value) ? value : []);
-
 /**
  * Semua id dari body create/update order yang ditulis sebagai FK skalar (tidak ter-scope oleh extension Prisma):
  * customer, tempat pengiriman, channel, metode pembayaran (detail, cicilan), produk & varian item dan diskon.
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const orderBrandRefs = (body: any): BrandRefs => {
-  const order = body?.order;
-  const orderDetail = body?.orderDetail;
-  const detail = orderDetail?.detail;
-  const items = list(orderDetail?.orderProducts);
+export const orderBrandRefs = (body: unknown): BrandRefs => {
+  const order = asRecord(asRecord(body).order);
+  const orderDetail = asRecord(asRecord(body).orderDetail);
+  const detail = asRecord(orderDetail.detail);
+  const otherFees = asRecord(detail.otherFees);
+  const items = asList(orderDetail.orderProducts).map(asRecord);
   return {
-    customer: [order?.ordererCustomerId, order?.deliveryTargetCustomerId],
-    deliveryPlace: [order?.deliveryPlaceId],
-    salesChannel: [order?.salesChannelId],
+    customer: [order.ordererCustomerId, order.deliveryTargetCustomerId],
+    deliveryPlace: [order.deliveryPlaceId],
+    salesChannel: [order.salesChannelId],
     paymentMethod: [
-      orderDetail?.paymentMethod?.id,
-      detail?.paymentMethodId,
-      detail?.otherFees?.installments?.paymentMethodId,
+      asRecord(orderDetail.paymentMethod).id,
+      detail.paymentMethodId,
+      asRecord(otherFees.installments).paymentMethodId,
     ],
-    product: [...items.map((p) => p?.productId), detail?.productId],
+    product: [...items.map((p) => p.productId), detail.productId],
     productVariant: [
-      ...items.map((p) => p?.productVariantId),
-      ...list(detail?.otherFees?.productDiscount).map((d) => d?.produkVariantId),
+      ...items.map((p) => p.productVariantId),
+      ...asList(otherFees.productDiscount).map((d) => asRecord(d).produkVariantId),
     ],
   };
 };
 
 /** Guard route order POST/PUT: tolak id milik brand lain. */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const assertOrderBrandRefs = ({ body }: { body: any }) => assertBrandRefs(orderBrandRefs(body));
+export const assertOrderBrandRefs = ({ body }: { body: unknown }) => assertBrandRefs(orderBrandRefs(body));
 
 class OrderService {
   public getAll = async (query: OrderQueryType["query"]) => {

@@ -3,7 +3,6 @@
 import { ServiceResponse } from "@/server/common/models/serviceResponse";
 import { UUID_RE } from "@/server/common/utils/commonValidation";
 import { prismaClient } from "@/server/config/prisma";
-import { Prisma } from "@prisma/client";
 import { StatusCodes } from "http-status-codes";
 
 export type BrandRefModel =
@@ -18,6 +17,13 @@ export type BrandRefModel =
 export type BrandRefs = Partial<Record<BrandRefModel, unknown[]>>;
 
 export const BRAND_REF_NOT_FOUND = "Data tidak ditemukan di brand aktif";
+
+/** Baca body request yang belum tervalidasi: objek apa adanya, selain itu `{}` (akses field → undefined). */
+export const asRecord = (value: unknown): Record<string, unknown> =>
+	value !== null && typeof value === "object" ? (value as Record<string, unknown>) : {};
+
+/** Array apa adanya, selain itu `[]`. */
+export const asList = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 
 // Hanya string UUID yang diperiksa. Kosong/null/undefined = tidak diisi. Nilai bukan UUID tidak mungkin cocok
 // dengan baris mana pun (kolom id bertipe uuid), jadi dibiarkan untuk ditolak oleh validasi schema / Prisma.
@@ -59,18 +65,4 @@ export async function assertBrandRefs(refs: BrandRefs): Promise<ServiceResponse<
 		}
 	}
 	return null;
-}
-
-const RELATION_FIELDS: Record<string, Set<string>> = Object.fromEntries(
-	Prisma.dmmf.datamodel.models.map((m) => [m.name, new Set(m.fields.filter((f) => f.kind === "object").map((f) => f.name))]),
-);
-
-/**
- * Buang field relasi (mis. `products: { connect: [...] }`) dari data yang disalin mentah dari body request.
- * Nested write seperti itu melewati scoping brand dan bisa memindahkan/membuat data di brand lain.
- */
-export function scalarOnly<T extends object>(model: Prisma.ModelName, data: T): T {
-	const relations = RELATION_FIELDS[model];
-	if (!data || typeof data !== "object") return data;
-	return Object.fromEntries(Object.entries(data).filter(([k]) => !relations?.has(k))) as T;
 }

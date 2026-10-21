@@ -6,6 +6,24 @@ import { StatusCodes } from "http-status-codes";
 import { type PaymentStatus, Prisma } from "@prisma/client";
 import { ProductVariant } from "@prisma/client";
 
+/**
+ * Total `final_price` order brand `brandId` dalam rentang `createdAt` (raw SQL — tidak ter-scope extension Prisma,
+ * sehingga filter brand ditulis eksplisit). Diekspor agar filter brand-nya bisa diuji langsung.
+ */
+export const sumOrdersFinalPrice = (brandId: string, createdAt?: { gte?: Date; lte?: Date }) =>
+  prismaClient().$queryRaw`
+					SELECT SUM(od.final_price) as total_amount
+					FROM orders o
+					JOIN order_details od ON o.id = od.order_id
+					WHERE ${Prisma.sql([
+            createdAt?.gte
+              ? `o.created_at >= '${createdAt.gte.toISOString()}'`
+              : "TRUE",
+          ])}
+					AND ${Prisma.sql([createdAt?.lte ? `o.created_at <= '${createdAt.lte.toISOString()}'` : "TRUE"])}
+					AND o.brand_id = ${brandId}::uuid
+				` as Promise<[{ total_amount: number | null }]>;
+
 interface IReportParams {
   startDate?: string;
   endDate?: string;
@@ -265,18 +283,7 @@ class ReportService {
             ShippingServices: true,
           },
         }),
-        prismaClient().$queryRaw`
-					SELECT SUM(od.final_price) as total_amount
-					FROM orders o
-					JOIN order_details od ON o.id = od.order_id
-					WHERE ${Prisma.sql([
-            where.createdAt?.gte
-              ? `o.created_at >= '${where.createdAt.gte.toISOString()}'`
-              : "TRUE",
-          ])}
-					AND ${Prisma.sql([where.createdAt?.lte ? `o.created_at <= '${where.createdAt.lte.toISOString()}'` : "TRUE"])}
-					AND o.brand_id = ${brandId}::uuid
-				` as Promise<[{ total_amount: number | null }]>,
+        sumOrdersFinalPrice(brandId, where.createdAt),
         prismaClient().order.count({
           where: where as Prisma.OrderWhereInput,
         }),

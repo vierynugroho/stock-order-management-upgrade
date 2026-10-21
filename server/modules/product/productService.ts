@@ -8,7 +8,7 @@ import { exportData } from "@/server/common/utils/dataExporter";
 import { importData } from "@/server/common/utils/dataImporter";
 import { env } from "@/server/common/utils/envConfig";
 import { prismaClient, withBrandConnect } from "@/server/config/prisma";
-import { type BrandRefs, assertBrandRefs } from "@/server/http/brandRefs";
+import { type BrandRefs, asList, asRecord, assertBrandRefs } from "@/server/http/brandRefs";
 import { requireBrandId } from "@/server/http/context";
 import { StatusCodes } from "http-status-codes";
 import chunk from "lodash.chunk";
@@ -42,17 +42,16 @@ type VariantFieldType = {
  * Id dari body create/update produk yang ditulis lewat `connect` / where varian (POST: `product.categoryId`;
  * PUT: `categoryId` dan `productVariants[].id`).
  */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const productBrandRefs = (body: any): BrandRefs => ({
-  category: [body?.categoryId, body?.product?.categoryId],
-  productVariant: (Array.isArray(body?.productVariants) ? body.productVariants : []).map(
-    (v: { id?: unknown } | null) => v?.id,
-  ),
-});
+export const productBrandRefs = (body: unknown): BrandRefs => {
+  const b = asRecord(body);
+  return {
+    category: [b.categoryId, asRecord(b.product).categoryId],
+    productVariant: asList(b.productVariants).map((v) => asRecord(v).id),
+  };
+};
 
 /** Guard route produk POST/PUT: tolak id milik brand lain. */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export const assertProductBrandRefs = ({ body }: { body: any }) => assertBrandRefs(productBrandRefs(body));
+export const assertProductBrandRefs = ({ body }: { body: unknown }) => assertBrandRefs(productBrandRefs(body));
 
 class ProductService {
   //   private readonly awsService;

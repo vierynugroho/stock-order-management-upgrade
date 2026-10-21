@@ -1,9 +1,9 @@
-import { createHandler } from "@/server/http/handler";
+import { createHandler, requireBrand } from "@/server/http/handler";
 import type { UploadedFiles } from "@/server/http/request";
 import { CreateShopSettingSchema, UpdateShopSettingSchema } from "@/server/modules/shop/model";
 import { shopService } from "@/server/modules/shop/service";
 
-// Profil toko = brand aktif (`brandId` selalu terisi karena route memakai `permission`).
+// Profil toko = brand aktif (`requireBrand` aman karena route memakai `permission`).
 // Pengganti upload.fields([{ name: "logo", maxCount: 1 }, { name: "banner", maxCount: 1 }])
 const attachFiles = <T extends { logo?: unknown; banner?: unknown }>(data: T, files: UploadedFiles): T => {
 	if (files.logo?.length > 0) {
@@ -15,14 +15,14 @@ const attachFiles = <T extends { logo?: unknown; banner?: unknown }>(data: T, fi
 	return data;
 };
 
-export const POST = createHandler({ permission: "shop.manage", schema: CreateShopSettingSchema }, async ({ brandId, body, files }) =>
-	shopService.createShopSetting(brandId as string, attachFiles(body, files)),
+export const POST = createHandler({ permission: "shop.manage", schema: CreateShopSettingSchema }, async (ctx) =>
+	shopService.createShopSetting(requireBrand(ctx), attachFiles(ctx.body, ctx.files)),
 );
 
-export const GET = createHandler({ permission: "shop.manage" }, async ({ brandId }) =>
-	shopService.getShopSetting(brandId as string),
+export const GET = createHandler({ permission: "shop.manage" }, async (ctx) =>
+	shopService.getShopSetting(requireBrand(ctx)),
 );
 
-export const PATCH = createHandler({ permission: "shop.manage", schema: UpdateShopSettingSchema }, async ({ brandId, body, files }) =>
-	shopService.updateShopSetting(brandId as string, attachFiles(body, files)),
+export const PATCH = createHandler({ permission: "shop.manage", schema: UpdateShopSettingSchema }, async (ctx) =>
+	shopService.updateShopSetting(requireBrand(ctx), attachFiles(ctx.body, ctx.files)),
 );

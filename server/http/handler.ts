@@ -24,6 +24,15 @@ export interface HandlerContext<P extends Params = Params> {
 	access: BrandAccess | null;
 }
 
+/**
+ * Brand aktif dari konteks handler. Route ber-`permission` dijamin punya brand; melempar bila dipanggil dari
+ * route tanpa guard itu (kesalahan pemrograman → 500).
+ */
+export const requireBrand = (ctx: Pick<HandlerContext, "brandId">): string => {
+	if (!ctx.brandId) throw new Error("Route ini wajib memakai guard permission (brand aktif)");
+	return ctx.brandId;
+};
+
 type Guard<P extends Params> = (ctx: HandlerContext<P>) => Promise<ServiceResponse<unknown> | null>;
 
 interface HandlerOptions<P extends Params> {

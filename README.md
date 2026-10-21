@@ -14,6 +14,7 @@ API yang sebelumnya berada di project Express (`albana-clodi-backend`) sekarang 
 - `server/http/` — auth JWT, validasi zod, parsing JSON/form-data (pengganti middleware Express & multer)
 - `server/modules/` — model & service per modul (dipindah dari backend)
 - `prisma/` — schema, file migrasi SQL (`prisma/sql/*.sql`, lihat `prisma/sql/README.md`), seeders, dan data region untuk seeder
+- `server/rbac/` — katalog permission & role bawaan (`catalog.ts`: Brand Admin, Brand User), resolusi akses per brand
 - `scripts/migrate.mts` — runner migrasi SQL (`npm run db:migrate`), mencatat file yang sudah berjalan di tabel `sql_migrations`
 - Backlog: `createHandler` masih meneruskan body mentah (bukan hasil parse zod) ke handler — ditunda karena berisiko membuang field yang dipakai service tapi tidak dideklarasikan di schema; sementara itu `scalarOnly` (`server/http/sanitize.ts`) dan pemilihan field eksplisit di service menjadi pengaman.
 
@@ -29,71 +30,51 @@ Setup:
 6. Test: `TEST_DATABASE_URL=postgresql://<user>@localhost:5432/albana_test npm test` (nama database harus berakhiran `_test`; isinya di-reset oleh test)
 
 ## Role Yang Tersedia
-Berdasarkan skema validasi register, role yang didukung adalah:
-- `superadmin`
-- `admin`
-- `staff`
+Akses diatur per brand (multi-brand RBAC, lihat `docs/superpowers/specs/2026-10-21-multi-brand-rbac-design.md`).
+Secara bawaan ada tiga tingkat:
 
-## Detail Fitur Per Role
+- **Superadmin** — level platform (`users.is_platform_admin = true`), bukan role per brand. Mengelola semua brand
+  lewat menu *Superadmin* (`/platform/brands`): membuat brand dan menambahkan Brand Admin pertamanya. Di brand mana
+  pun memiliki semua permission brand (boleh beralih ke brand mana saja).
+- **Brand Admin** — role bawaan per brand dengan **semua** permission brand (dulu bernama "Owner"). Tidak bisa
+  diubah/dihapus/di-rename. Hanya Brand Admin atau Superadmin yang dapat memberikan/mencabut role Brand Admin, dan
+  setiap brand minimal memiliki satu Brand Admin.
+- **Brand User** — role bawaan per brand untuk operasional harian (dulu bernama "Staff"): lihat produk, kelola
+  customer & order, lihat data master pengiriman/pembayaran/channel. Tidak bisa dihapus/di-rename; permission-nya
+  boleh diubah oleh Brand Admin di halaman *Role Access*.
 
-Catatan:
-- Dokumentasi ini menjelaskan implementasi yang terlihat di sisi frontend saat ini.
-- Otorisasi final tetap mengikuti validasi backend/API.
+Selain itu Brand Admin dapat membuat **role kustom** berisi permission apa pun yang ia miliki.
 
-### 1) Superadmin
-Fitur utama:
-- Akses halaman dashboard dan modul operasional: Dashboard, Order, Product, Customers, Report, Expenses, Settings.
-- Melihat seluruh ringkasan keuangan pada halaman laporan.
-- Melihat metrik pengeluaran pada statistik laporan.
-- Melihat grafik tambahan laporan: grafik order dan grafik pengeluaran.
+Catatan migrasi: di brand hasil migrasi (data lama), role **"Admin"** yang dulu bawaan kini menjadi **role kustom
+warisan** (`prisma/sql/013_brand_admin_brand_user_roles.sql`): nama & permission-nya tetap sehingga user `ADMIN`
+lama tidak berubah aksesnya, tetapi role itu bisa diubah/dihapus seperti role kustom lain. Brand baru hanya mendapat
+Brand Admin + Brand User. Seeder menautkan user `SUPERADMIN` ke Brand Admin (dan menjadikannya Superadmin) serta user
+`ADMIN` (admin1–10) ke role kustom "Admin".
 
-Detail khusus halaman report:
-- Menampilkan `SummaryHeader` (total pendapatan dan laba bersih).
-- Menampilkan `ProfitCards` (penjualan/laba kotor dan bersih).
-- Menampilkan `expenses` pada `StatsGrid`.
-- Menampilkan chart `Grafik Order` dan `Grafik Pengeluaran`.
+## Ringkasan Matriks Akses (Frontend, Role Bawaan)
 
-### 2) Admin
-Fitur utama:
-- Akses halaman dashboard dan modul operasional: Dashboard, Order, Product, Customers, Report, Expenses, Settings.
-- Menggunakan filter laporan dan melihat statistik transaksi umum.
-- Melihat grafik customer dan grafik product pada laporan.
+Menu/halaman ditampilkan berdasarkan permission brand aktif (`lib/permissions.ts`); API tetap menegakkan semua aturan.
 
-Batasan dibanding superadmin (di frontend report):
-- Tidak menampilkan ringkasan keuangan tingkat lanjut (`SummaryHeader`, `ProfitCards`).
-- Tidak menampilkan metrik `expenses` pada `StatsGrid`.
-- Tidak menampilkan chart `Grafik Order` dan `Grafik Pengeluaran`.
-
-### 3) Staff
-Fitur utama:
-- Akses halaman dashboard dan modul operasional: Dashboard, Order, Product, Customers, Report, Expenses, Settings.
-- Menggunakan filter laporan dan melihat statistik transaksi umum.
-- Melihat grafik customer dan grafik product pada laporan.
-
-Batasan dibanding superadmin (di frontend report):
-- Tidak menampilkan ringkasan keuangan tingkat lanjut (`SummaryHeader`, `ProfitCards`).
-- Tidak menampilkan metrik `expenses` pada `StatsGrid`.
-- Tidak menampilkan chart `Grafik Order` dan `Grafik Pengeluaran`.
-
-## Ringkasan Matriks Akses (Frontend Saat Ini)
-
-| Modul/Fitur | superadmin | admin | staff |
+| Modul/Fitur | Brand Admin | Brand User | Admin (kustom warisan) |
 |---|---|---|---|
 | Dashboard | Ya | Ya | Ya |
-| Order | Ya | Ya | Ya |
-| Product | Ya | Ya | Ya |
+| Order (lihat, buat, ubah) | Ya | Ya | Ya |
+| Product (lihat) | Ya | Ya | Ya |
+| Product (tambah/ubah/hapus, import/export) | Ya | Tidak | Ya |
+| Kelola kategori | Ya | Tidak | Tidak |
 | Customers | Ya | Ya | Ya |
-| Expenses | Ya | Ya | Ya |
-| Settings | Ya | Ya | Ya |
-| Report - Filter & statistik transaksi umum | Ya | Ya | Ya |
-| Report - Ringkasan keuangan lanjutan | Ya | Tidak | Tidak |
-| Report - Metrik expenses pada statistik | Ya | Tidak | Tidak |
-| Report - Chart order & pengeluaran | Ya | Tidak | Tidak |
-| Report - Chart customer & product | Ya | Ya | Ya |
+| Expenses | Ya | Tidak | Ya |
+| Report | Ya | Tidak | Ya |
+| Report - Ringkasan keuangan & chart order/pengeluaran (`report.transactions.view`) | Ya | Tidak | Tidak |
+| Settings - profil toko (`shop.manage`) | Ya | Tidak | Tidak |
+| Settings - rekening, asal pengiriman, channel (lihat) | Ya | Ya | Ya |
+| Role Access (role & anggota) | Ya | Tidak | Tidak |
+| Superadmin - kelola brand | Hanya Superadmin | Hanya Superadmin | Hanya Superadmin |
 
 ## Catatan Implementasi
-- Halaman `Role Access` saat ini masih placeholder.
-- Jika diperlukan pembatasan menu per role di sidebar, perlu penambahan logic role-based rendering pada komponen navigasi.
+- Label role di Header/Profil/Dashboard: "Superadmin" bila platform admin (diikuti role di brand aktif, mis.
+  "Superadmin · Brand Admin"), selain itu nama role di brand aktif. `GET /api/auth/current` mengembalikan
+  `platformRole: "Superadmin" | null` di samping `role` (nama role di brand aktif).
 
 ## Lisensi
 license by viery

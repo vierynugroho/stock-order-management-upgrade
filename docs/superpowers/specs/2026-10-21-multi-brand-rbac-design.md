@@ -4,10 +4,22 @@ Tanggal: 2026-10-21 · Branch: `feat/fullstack-nextjs` (project Next.js full sta
 
 Dokumen ini menurunkan `albana-clodi-backend/plan.md` (rencana multi-brand + role dinamis yang sudah disepakati) ke implementasi di project Next.js ini, ditambah migration runner bergaya sqr-tech dan seeder default. Bagian yang tidak disebut di sini mengikuti `plan.md`.
 
+> **Pembaruan (Task 10b, keputusan user): tiga tingkat role bawaan.**
+> - **Superadmin** = level platform (`users.is_platform_admin`), bukan role per brand. Di UI disebut "Superadmin"
+>   (sebelumnya "platform admin"); `GET /api/auth/current` mengembalikan `platformRole: "Superadmin" | null`.
+> - **Brand Admin** = role bawaan per brand dengan semua permission (menggantikan "Owner"; semua aturan Owner berpindah
+>   ke Brand Admin).
+> - **Brand User** = role bawaan per brand untuk operasional harian (menggantikan "Staff", set permission sama).
+> - Role bawaan lama **"Admin" menjadi role kustom warisan** (nama & permission tetap, `is_default = false`) di brand
+>   hasil migrasi; brand baru hanya mendapat Brand Admin + Brand User. Migrasi: `prisma/sql/013_brand_admin_brand_user_roles.sql`.
+>
+> Penyebutan "Owner"/"Staff"/"Admin bawaan" di bawah yang menggambarkan 006–012 adalah sejarah; nama yang berlaku
+> sekarang ditandai di tiap bagian.
+
 ## 1. Maksud
 
 - Satu sistem dipakai banyak brand. Data tiap brand terisolasi.
-- Role tidak lagi enum tetap (`ADMIN`/`SUPERADMIN`). Owner brand bisa membuat role sendiri (mis. "Kasir"), memilih permission-nya, dan memberikan role itu ke user.
+- Role tidak lagi enum tetap (`ADMIN`/`SUPERADMIN`). Brand Admin bisa membuat role sendiri (mis. "Kasir"), memilih permission-nya, dan memberikan role itu ke user.
 - Perubahan skema database dijalankan lewat runner SQL yang tercatat dan aman, seperti di sqr-tech, bukan `prisma migrate`.
 - `npm run db:seed` tetap menghasilkan data default seperti sekarang, versi multi-brand.
 
@@ -18,21 +30,21 @@ Dokumen ini menurunkan `albana-clodi-backend/plan.md` (rencana multi-brand + rol
 2. Multi-brand fungsional: login → pilih/aktifkan brand → semua data otomatis ter-scope ke brand aktif.
 3. Guard per permission (`product.create`, dst) di semua endpoint, menggantikan `roles: ADMIN_ROLES`.
 4. API & UI manajemen role, permission, dan anggota brand (halaman `/role-access`).
-5. Level platform (`isPlatformAdmin`): membuat brand baru dan menambahkan Owner pertamanya.
+5. Level platform (`isPlatformAdmin`, disebut **Superadmin**): membuat brand baru dan menambahkan Brand Admin pertamanya.
 6. Seeder default idempotent.
 
 **Non-tujuan**: billing/kuota per brand, audit log perubahan role, berbagi data antar brand, mengaktifkan kembali upload S3, menghapus kolom `users.role` (ditunda ke fase pembersihan).
 
 **Anti-tujuan** (gagal walau secara teknis jalan):
 - Data brand A terlihat atau bisa diubah dari brand B, termasuk lewat export Excel, laporan, receipt, dan referensi id di body request.
-- User yang sudah ada kehilangan akses setelah migrasi. SUPERADMIN lama harus menjadi Owner dan ADMIN lama menjadi Admin di brand default, dengan tampilan UI yang sama seperti sebelumnya.
+- User yang sudah ada kehilangan akses setelah migrasi. SUPERADMIN lama harus menjadi Brand Admin (dulu Owner) dan ADMIN lama tetap di role "Admin" (kini role kustom warisan) di brand default, dengan tampilan UI yang sama seperti sebelumnya.
 - Database produksi rusak atau perlu diulang manual karena runner tidak punya jalur untuk DB lama.
 
 ## 3. Keputusan dari user / plan.md
 
 - Langsung multi-brand (bukan bertahap 1 brand dulu).
 - Frontend ikut dikerjakan: halaman Role Access dan pengecekan "superadmin" di UI diganti cek permission.
-- Dari plan.md: shared DB + kolom `brandId`; brand aktif dibawa di JWT (bukan subdomain/header); role per (user, brand); `Permission` katalog global; `Role` per brand dengan template Owner/Admin/Staff; `User.isPlatformAdmin` untuk level platform.
+- Dari plan.md: shared DB + kolom `brandId`; brand aktif dibawa di JWT (bukan subdomain/header); role per (user, brand); `Permission` katalog global; `Role` per brand dengan template Owner/Admin/Staff (kini Brand Admin/Brand User, lihat pembaruan di atas); `User.isPlatformAdmin` untuk level platform.
 
 ## 4. Migration runner (meniru sqr-tech `scripts/migrate.mts`)
 
@@ -54,6 +66,11 @@ Dokumen ini menurunkan `albana-clodi-backend/plan.md` (rencana multi-brand + rol
     - mengisi `is_platform_admin = true` untuk user `SUPERADMIN`.
     - Seeder tetap bisa dijalankan ulang di atasnya (upsert).
   - `008_brand_id_not_null.sql`: `brand_id` menjadi NOT NULL di 8 tabel ber-brand, **dengan DEFAULT = id brand `albana-clodi`** (di-set lewat `EXECUTE format(...)`), karena backend Express lama masih menulis ke DB yang sama selama transisi. Default ini dicabut di file SQL baru setelah Express dimatikan. `schema.prisma` ikut diubah (`brandId String`).
+  - `013_brand_admin_brand_user_roles.sql` (Task 10b), idempotent, untuk semua brand:
+    - role kustom yang kebetulan bernama `Brand Admin`/`Brand User` diberi akhiran ` (kustom)` agar tidak bentrok unique (brand_id, name),
+    - role bawaan `Owner` → `Brand Admin`, `Staff` → `Brand User` (rename di tempat, id tetap, sehingga anggota ikut tanpa dipindah),
+    - role bawaan `Admin` → role kustom (`is_default = false`, nama & permission tetap),
+    - Brand Admin dipastikan memegang semua permission katalog.
 - Jalur DB produksi lama: `npm run db:migrate -- --baseline 005_...sql` menandai 001–005 tanpa eksekusi, lalu 006+ dijalankan normal.
 - Selama transisi (Express masih hidup):
   - semua data yang ditulis Express masuk ke brand default,
@@ -66,7 +83,7 @@ Dokumen ini menurunkan `albana-clodi-backend/plan.md` (rencana multi-brand + rol
 - JWT berisi `{ id, activeBrandId? }`. **Permission tidak disematkan di token (keputusan saya, beda dari plan.md 2.1).** Permission dibaca dari DB setiap request dengan satu query (`user_brand_roles` → `role_permissions`). Akibatnya perubahan role langsung berlaku dan masalah token basi di plan.md Risiko #4 hilang.
 - `POST /api/auth/login` mengembalikan `token` dan `brands: [{ id, name, slug, role: { id, name } }]`. Bila user hanya punya satu brand, token langsung membawa `activeBrandId` brand itu. Bila punya lebih dari satu, `activeBrandId` kosong dan frontend menampilkan pemilih brand.
 - `POST /api/auth/switch-brand { brandId }`: memvalidasi keanggotaan (platform admin boleh ke brand mana pun), lalu menerbitkan token baru.
-- `GET /api/auth/current` mengembalikan profil, `isPlatformAdmin`, `activeBrand`, `role` (nama role di brand aktif), `permissions: string[]`, dan `brands`.
+- `GET /api/auth/current` mengembalikan profil, `isPlatformAdmin`, `platformRole` (`"Superadmin"` bila platform admin, selain itu `null`), `activeBrand`, `role` (nama role di brand aktif), `permissions: string[]`, dan `brands`.
 - Platform admin di brand mana pun diperlakukan memiliki semua permission.
 - **Register publik dihapus (keputusan user).** Endpoint `POST /api/auth/register` dan halaman `/register` dihapus. Akun hanya dibuat lewat "tambah anggota" (`/api/members`) atau platform admin.
 - User dengan `users.role = NULL` tidak ditautkan ke brand mana pun. Ini tidak mengubah apa pun, karena sebelumnya mereka juga sudah ditolak ("Role tidak tersedia").
@@ -99,25 +116,25 @@ Dokumen ini menurunkan `albana-clodi-backend/plan.md` (rencana multi-brand + rol
 | `GET /api/permissions` (katalog, dikelompokkan per resource) | `role.manage` |
 | `GET, POST /api/roles` · `GET, PUT, DELETE /api/roles/[id]` (body `{ name, permissionCodes[] }`) | `role.manage` |
 | `GET, POST /api/members` (daftar anggota brand; tambah anggota berdasarkan email: user baru dibuat dengan password, user lama langsung ditautkan) · `PUT, DELETE /api/members/[userId]` (ganti role / keluarkan dari brand) | `user.invite` |
-| `GET, POST /api/platform/brands` · `POST /api/platform/brands/[id]/members` (tambah Owner pertama) | platform admin |
+| `GET, POST /api/platform/brands` · `POST /api/platform/brands/[id]/members` (tambah Brand Admin pertama) | Superadmin (platform admin) |
 
 Aturan:
 - Role `isDefault` tidak bisa dihapus.
-- Role Owner selalu memiliki semua permission dan tidak bisa diedit.
+- Role Brand Admin selalu memiliki semua permission dan tidak bisa diedit. Role Brand User tidak bisa dihapus/di-rename, permission-nya boleh diubah. `GET /api/roles` menandai Brand Admin dengan `isBrandAdmin: true` (dulu `isOwner`).
 - Role yang masih dipakai anggota tidak bisa dihapus.
 - Seorang user tidak bisa mengubah role-nya sendiri atau mengeluarkan dirinya sendiri.
-- Tiap brand minimal punya satu Owner.
-- Membuat brand baru otomatis membuat role Owner/Admin/Staff dari template.
+- Tiap brand minimal punya satu Brand Admin ("Brand minimal harus memiliki satu Brand Admin").
+- Membuat brand baru otomatis membuat role Brand Admin/Brand User dari template (tidak ada lagi Admin bawaan).
 - **Batas pemberian hak (keputusan saya):**
   - user tidak bisa memberikan role yang memuat permission yang tidak ia miliki sendiri,
-  - role Owner hanya bisa diberikan atau dicabut oleh Owner atau platform admin,
+  - role Brand Admin hanya bisa diberikan atau dicabut oleh Brand Admin atau Superadmin ("Forbidden - hanya Brand Admin atau Superadmin yang dapat memberikan/mencabut role Brand Admin"),
   - pemegang `role.manage` hanya bisa memasukkan ke role kustom permission yang ia miliki sendiri,
   - "tambah anggota" dengan email user yang sudah ada langsung menautkannya tanpa persetujuan user itu, karena sistem ini dioperasikan satu organisasi.
 
 ## 9. Frontend
 
 - Hook `usePermissions()` / `can(code)` berbasis `GET /api/auth/current`.
-- Semua cek `role === "superadmin"` diganti dengan permission yang default-nya hanya dimiliki Owner, supaya tampilan Admin tetap sama dengan sekarang:
+- Semua cek `role === "superadmin"` diganti dengan permission yang default-nya hanya dimiliki Brand Admin (dulu Owner), supaya tampilan Admin (kini role kustom warisan) tetap sama dengan sekarang:
   - angka finansial di dashboard, laporan, dan expense → `report.transactions.view`,
   - grafik order di laporan → `report.orders.view`,
   - aksi kategori di produk → `category.*`.
@@ -126,7 +143,8 @@ Aturan:
 - `/role-access` memiliki dua tab:
   - **Role**: daftar role, buat/edit dengan matriks permission per resource, hapus.
   - **Anggota**: daftar anggota, ganti role, tambah anggota, keluarkan.
-- `/platform/brands` (hanya platform admin): daftar brand, buat brand, tambah Owner.
+- `/platform/brands` (menu "Superadmin", hanya platform admin): daftar brand, buat brand, tambah Brand Admin.
+- Header/Profil/Dashboard menampilkan "Superadmin" bila platform admin (beserta role brand aktif, mis. "Superadmin · Brand Admin"), selain itu nama role di brand aktif.
 - Halaman `/register` dan link ke sana dihapus.
 
 ## 10. Seeder default (`npm run db:seed`)
@@ -135,8 +153,9 @@ Urutan dan isinya sama seperti sekarang:
 1. Users: superadmin (`isPlatformAdmin`) + admin1–10.
 2. Katalog permission (upsert).
 3. Brand `albana-clodi`.
-4. Role Owner/Admin/Staff dengan set permission yang sama seperti di seeder sekarang.
-5. Penautan user: superadmin → Owner, admin → Admin.
+4. Role bawaan Brand Admin (selalu semua kode, hanya menambah) dan Brand User (template hanya saat dibuat); role kustom
+   warisan "Admin" dibuat bila belum ada dengan `LEGACY_ADMIN_PERMISSIONS` (bila sudah ada, permission-nya tidak diubah).
+5. Penautan user: superadmin → Brand Admin (+ `isPlatformAdmin`), admin → role kustom "Admin".
 6. Region.
 7. Order dan produk contoh dengan `brandId` brand default.
 

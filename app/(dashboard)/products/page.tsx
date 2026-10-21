@@ -28,6 +28,7 @@ import type { ProductQueryParams } from "@/types/api";
 import { ProductStats } from "@/components/product/ProductStats";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { ErrorState } from "@/components/shared/ErrorState";
+import { usePermissions } from "@/hooks/usePermissions";
 
 export default function ProductPage() {
   const router = useRouter();
@@ -35,8 +36,11 @@ export default function ProductPage() {
   const [filters, setFilters] = useState<ProductQueryParams>({});
   const [isExportDialogOpen, setIsExportDialogOpen] = useState(false);
 
+  const { can } = usePermissions();
+  // Kategori butuh izin category.read (role Admin bawaan tidak punya) — jangan fetch bila tidak ada.
+  const canReadCategories = can("category.read");
   const { data: categories = [], isLoading: isLoadingCategories } =
-    useCategories();
+    useCategories(undefined, { enabled: canReadCategories });
 
   const {
     data,
@@ -140,14 +144,16 @@ export default function ProductPage() {
         </div>
 
         <div className="flex gap-2 flex-wrap">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => router.push("/products/categories")}
-          >
-            <Folder className="mr-2 h-4 w-4" />
-            Kategori
-          </Button>
+          {canReadCategories && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => router.push("/products/categories")}
+            >
+              <Folder className="mr-2 h-4 w-4" />
+              Kategori
+            </Button>
+          )}
           <Button
             variant="outline"
             size="sm"

@@ -2,7 +2,7 @@ import { formatCurrency } from "@/lib/utils";
 import { Calendar, PieChart, TrendingDown, Wallet } from "lucide-react";
 import { memo } from "react";
 import { StatCard } from "../ui";
-import { useCurrentUser } from "@/hooks/useAuth";
+import { usePermissions } from "@/hooks/usePermissions";
 import { LoadingState } from "../shared/LoadingState";
 
 interface ExpenseStatsProps {
@@ -24,11 +24,10 @@ export const ExpenseStats = memo(function ExpenseStats({
   largestPercentage,
   isLoading,
 }: ExpenseStatsProps) {
-  const { data: userData } = useCurrentUser();
-  const isSuperAdmin = userData?.responseObject?.role?.toLowerCase() === "superadmin";
+  const { can } = usePermissions();
 
-  // Hide financial metrics if not superadmin
-  if (!isSuperAdmin) {
+  // Metrik keuangan hanya untuk role dengan izin laporan transaksi
+  if (!can("report.transactions.view")) {
     return null;
   }
 

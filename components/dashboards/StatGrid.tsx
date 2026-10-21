@@ -3,7 +3,7 @@ import { StatCard, StatCardColor } from "../ui";
 import { FilterType } from "./FilterButton";
 import { ReportQueryParams } from "@/types/api";
 import { useReportOrders } from "@/hooks/useReports";
-import { useCurrentUser } from "@/hooks/useAuth";
+import { usePermissions } from "@/hooks/usePermissions";
 import { BanknoteArrowDown, BanknoteX, DollarSign, PackageCheckIcon, Wallet, WalletCards } from "lucide-react";
 import { LoadingState } from "../shared/LoadingState";
 import { formatDateISO } from "@/lib/utils";
@@ -19,8 +19,10 @@ interface Stat {
 export const StatsGrid = memo(function StatsGrid({
   filter,
 }: {filter: FilterType}) {
-  const { data: userData } = useCurrentUser();
-  const isSuperAdmin = userData?.responseObject?.role?.toLowerCase() === "superadmin";
+  const { can } = usePermissions();
+  // Data statistik berasal dari laporan order; angka keuangan butuh izin laporan transaksi.
+  const canViewOrdersReport = can("report.orders.view");
+  const canViewFinancials = can("report.transactions.view");
   const queryParams: ReportQueryParams = useMemo(() => {
     const today = new Date();
 
@@ -39,7 +41,9 @@ export const StatsGrid = memo(function StatsGrid({
     return {};
   }, [filter]);
 
-  const { data, isLoading } = useReportOrders(queryParams);
+  const { data, isLoading } = useReportOrders(queryParams, { enabled: canViewOrdersReport });
+
+  if (!canViewOrdersReport) return null;
 
   if (isLoading)
     return (
@@ -91,8 +95,8 @@ export const StatsGrid = memo(function StatsGrid({
     },
   ];
 
-  // Filter: admin hanya lihat non-keuangan
-  const visibleStats = isSuperAdmin
+  // Tanpa izin laporan transaksi: hanya statistik non-keuangan
+  const visibleStats = canViewFinancials
     ? stats
     : stats.filter(s => ![
         "Amount Expenses",

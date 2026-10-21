@@ -12,7 +12,7 @@ import { FileText, TrendingUp } from "lucide-react";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { ChartPlaceholder } from "@/components/reports/ChartPlaceholder";
 import { useCustomerChartData, useExpensesChartData, useOrderChartData, useProductChartData } from "@/hooks/useCharts";
-import { useCurrentUser } from "@/hooks/useAuth";
+import { usePermissions } from "@/hooks/usePermissions";
 
 export default function ReportPage() {
   const [filterPreset, setFilterPreset] = useState("all");
@@ -62,17 +62,23 @@ export default function ReportPage() {
     setAppliedQueryParams(draftQueryParams);
   };
 
+  const { can } = usePermissions();
+  // Laporan order = sumber ringkasan/statistik; angka keuangan butuh izin laporan transaksi.
+  const canViewOrdersReport = can("report.orders.view");
+  const canViewFinancials = can("report.transactions.view") && canViewOrdersReport;
+  const canViewExpensesReport = can("report.expenses.view");
+
   const {
     data: ordersReport,
     isLoading: isLoadingOrders,
     isError: isErrorOrders,
     refetch: refetchOrders,
-  } = useReportOrders(appliedQueryParams);
+  } = useReportOrders(appliedQueryParams, { enabled: canViewOrdersReport });
 
   const {
     data: expensesReport,
     isLoading: isLoadingExpenses,
-  } = useReportExpenses(appliedQueryParams);
+  } = useReportExpenses(appliedQueryParams, { enabled: canViewExpensesReport });
 
   const {chartData: orderData, isLoading: isLoadingOrderChart } = useOrderChartData(appliedQueryParams);
 
@@ -81,9 +87,6 @@ export default function ReportPage() {
   const {chartData: customerData, isLoading: isLoadingCustomerChart} = useCustomerChartData(appliedQueryParams);
 
   const {chartData: productData, isLoading: isLoadingProductChart} = useProductChartData(appliedQueryParams);
-
-  const {data} = useCurrentUser();
-  const isSuperAdmin = data?.responseObject?.role?.toLowerCase() === "superadmin";
 
   const isLoading = isLoadingOrders || isLoadingExpenses;
 
@@ -125,7 +128,7 @@ export default function ReportPage() {
         <p className="page-description">Semua data laporan penjualan</p>
       </div>
 
-      {isSuperAdmin && (
+      {canViewFinancials && (
         <SummaryHeader
           totalPendapatan={ordersReport?.penjualan_bersih || 0}
           labaBersih={ordersReport?.laba_bersih || 0}
@@ -149,7 +152,7 @@ export default function ReportPage() {
         onApplyFilter={handleApplyFilter}
       />
 
-      {isSuperAdmin && (
+      {canViewFinancials && (
         <div>
           <h3 className="text-lg font-semibold mb-4">Ringkasan Keuangan</h3>
           <ProfitCards
@@ -162,23 +165,27 @@ export default function ReportPage() {
         </div>
       )}
 
-      <StatsGrid
-        expenses={expensesReport?.totalExpenses || ordersReport?.expenses_amount || 0}
-        itemsSold={ordersReport?.total_item_terjual || 0}
-        totalOrders={ordersReport?.total_transactions || 0}
-        successOrders={ordersReport?.total_transaction_success || 0}
-        isLoading={isLoading}
-        hideExpenses={!isSuperAdmin}
-      />
+      {canViewOrdersReport && (
+        <>
+          <StatsGrid
+            expenses={expensesReport?.totalExpenses || ordersReport?.expenses_amount || 0}
+            itemsSold={ordersReport?.total_item_terjual || 0}
+            totalOrders={ordersReport?.total_transactions || 0}
+            successOrders={ordersReport?.total_transaction_success || 0}
+            isLoading={isLoading}
+            hideExpenses={!canViewFinancials}
+          />
 
-      <TransactionStatusCards
-        pending={ordersReport?.total_transaction_pending || 0}
-        installments={ordersReport?.total_transaction_installments || 0}
-        failed={ordersReport?.total_transaction_failed || 0}
-        isLoading={isLoading}
-      />
+          <TransactionStatusCards
+            pending={ordersReport?.total_transaction_pending || 0}
+            installments={ordersReport?.total_transaction_installments || 0}
+            failed={ordersReport?.total_transaction_failed || 0}
+            isLoading={isLoading}
+          />
+        </>
+      )}
 
-      {isSuperAdmin && (
+      {canViewOrdersReport && (
         <div className="grid gap-6 lg:grid-cols-2">
           <ChartPlaceholder
             title="Grafik Order"
@@ -200,22 +207,26 @@ export default function ReportPage() {
       )}
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <ChartPlaceholder
-          title="Grafik Customer"
-          description="Tren Jumlah Data Customer"
-          icon={TrendingUp}
-          color="border-primary/20"
-          data={customerData}
-          isLoading={isLoadingCustomerChart}
-        />
-        <ChartPlaceholder
-          title="Grafik Product"
-          description="Tren Jumlah Data Product"
-          icon={TrendingUp}
-          color="border-primary/20"
-          data={productData}
-          isLoading={isLoadingProductChart}
-        />
+        {can("customer.read") && (
+          <ChartPlaceholder
+            title="Grafik Customer"
+            description="Tren Jumlah Data Customer"
+            icon={TrendingUp}
+            color="border-primary/20"
+            data={customerData}
+            isLoading={isLoadingCustomerChart}
+          />
+        )}
+        {can("product.read") && (
+          <ChartPlaceholder
+            title="Grafik Product"
+            description="Tren Jumlah Data Product"
+            icon={TrendingUp}
+            color="border-primary/20"
+            data={productData}
+            isLoading={isLoadingProductChart}
+          />
+        )}
       </div>
 
      

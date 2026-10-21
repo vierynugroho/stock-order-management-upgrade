@@ -807,18 +807,37 @@ export interface ExpenseListResult {
 // ============================================================
 // Auth types
 // ============================================================
-export interface CurrentUserResponse {
-    success: boolean;
-    message: string;
-    responseObject: {
-        id: string;
-        email: string;
-        fullname: string;
-        phoneNumber: string;
-        role: string;
-    };
-    statusCode: number;
+// Brand & sesi (multi-brand RBAC)
+export interface BrandRef {
+    id: string;
+    name: string;
+    slug: string;
 }
+
+export interface UserBrand extends BrandRef {
+    /** Role user di brand ini; null untuk platform admin yang bukan anggota brand. */
+    role: { id: string; name: string } | null;
+}
+
+export interface CurrentUser {
+    id: string;
+    email: string;
+    fullname: string;
+    phoneNumber: string | null;
+    isPlatformAdmin: boolean;
+    /** Nama role di brand aktif; null bila belum ada brand aktif / bukan anggota. */
+    role: string | null;
+    /** Kode permission di brand aktif. */
+    permissions: string[];
+    activeBrand: BrandRef | null;
+    brands: UserBrand[];
+}
+
+export type CurrentUserResponse = ApiResponse<CurrentUser>;
+
+export type LoginResponse = ApiResponse<{ token: string; brands: UserBrand[] }>;
+
+export type SwitchBrandResponse = ApiResponse<{ token: string }>;
 
 export interface UpdateProfilePayload {
     fullname?: string;
@@ -836,7 +855,7 @@ export interface UpdateProfileResponse {
         email: string;
         fullname: string;
         phoneNumber: string;
-        role: string;
+        role: string | null;
     };
     statusCode: number;
 }

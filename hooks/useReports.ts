@@ -11,17 +11,24 @@ export const reportKeys = {
     productsSold: (params?: ReportQueryParams) => [...reportKeys.all, "productsSold", params] as const,
 };
 
-export function useReportExpenses(params?: ReportQueryParams) {
+interface ReportQueryOptions {
+    /** false: jangan fetch (mis. user tidak punya permission laporan ini). */
+    enabled?: boolean;
+}
+
+export function useReportExpenses(params?: ReportQueryParams, options?: ReportQueryOptions) {
     return useQuery({
         queryKey: reportKeys.expenses(params),
         queryFn: () => reportService.fetchReportExpenses(params),
+        enabled: options?.enabled ?? true,
     });
 }
 
-export function useReportOrders(params?: ReportQueryParams) {
+export function useReportOrders(params?: ReportQueryParams, options?: ReportQueryOptions) {
     return useQuery({
         queryKey: reportKeys.orders(params),
         queryFn: () => reportService.fetchReportOrders(params),
+        enabled: options?.enabled ?? true,
     });
 }
 

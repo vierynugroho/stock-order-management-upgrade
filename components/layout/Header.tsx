@@ -12,6 +12,9 @@ import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
 import { LoadingState } from "../shared/LoadingState";
 import { ErrorState } from "../shared/ErrorState";
+import { BrandSwitcher } from "./BrandSwitcher";
+import { usePermissions } from "@/hooks/usePermissions";
+import { SETTINGS_LINKS } from "./Sidebar";
 
 interface HeaderProps {
   onMenuClick: () => void;
@@ -85,11 +88,16 @@ const UserMenu = memo(function UserMenu() {
   const dropdownRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
   const queryClient = useQueryClient();
+  const { canAccess } = usePermissions();
 
   // Get user info from response
   const user = data?.responseObject;
   const displayName = user?.fullname || "User";
-  const role = user?.role || "User";
+  // Label = nama role di brand aktif (platform admin tanpa keanggotaan: "Platform Admin")
+  const role = user?.role || (user?.isPlatformAdmin ? "Platform Admin" : "-");
+  const activeBrandName = user?.activeBrand?.name;
+  // Link "Pengaturan" ke sub-halaman settings pertama yang boleh dibuka
+  const settingsHref = SETTINGS_LINKS.find((link) => canAccess(link.access))?.href;
   const initials = displayName
     .split(" ")
     .map((n: string) => n[0])
@@ -149,7 +157,10 @@ const UserMenu = memo(function UserMenu() {
           <p className="text-sm font-semibold leading-tight">{displayName}</p>
           <Sparkles className="h-3 w-3 text-warning" />
         </div>
-        <p className="text-[11px] text-muted-foreground capitalize">{role}</p>
+        <p className="text-[11px] text-muted-foreground">
+          {role}
+          {activeBrandName && <span> · {activeBrandName}</span>}
+        </p>
       </div>
 
       {/* User Avatar Button */}
@@ -192,12 +203,14 @@ const UserMenu = memo(function UserMenu() {
                 <span>Profil Saya</span>
               </button>
             </Link>
-            <Link href="/settings" onClick={closeDropdown}>
-              <button className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-left hover:bg-muted/50 transition-colors">
-                <Settings className="h-4 w-4 text-muted-foreground" />
-                <span>Pengaturan</span>
-              </button>
-            </Link>
+            {settingsHref && (
+              <Link href={settingsHref} onClick={closeDropdown}>
+                <button className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-left hover:bg-muted/50 transition-colors">
+                  <Settings className="h-4 w-4 text-muted-foreground" />
+                  <span>Pengaturan</span>
+                </button>
+              </Link>
+            )}
           </div>
 
           {/* Logout */}
@@ -251,6 +264,7 @@ export function Header({ onMenuClick }: HeaderProps) {
         </Button>
         <ThemeToggle />
         {/* <NotificationButton /> */}
+        <BrandSwitcher />
         <UserMenu/>
       </div>
     </header>

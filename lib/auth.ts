@@ -28,27 +28,34 @@ export function isAuthenticated(): boolean {
     }
 }
 
-export interface UserInfo {
-    id: string;
-    email?: string;
-    name?: string;
-    role?: string;
+interface TokenPayload {
+    id?: string;
+    activeBrandId?: string | null;
+    exp?: number;
 }
 
-export function getUserFromToken(): UserInfo | null {
-    const token = getToken();
+function decodeToken(token: string | null): TokenPayload | null {
     if (!token) return null;
-
     try {
-        const payload = JSON.parse(atob(token.split('.')[1]));
-        return {
-            id: payload?.id || "",
-            email: payload?.email || "",
-            name: payload?.name || payload?.username || "User",
-            role: payload?.roles,
-        };
+        const base64 = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+        return JSON.parse(atob(base64)) as TokenPayload;
     } catch {
         return null;
     }
 }
 
+/** Brand aktif yang tersimpan di token (null bila belum dipilih). Role & permission selalu dari /auth/current. */
+export function getActiveBrandIdFromToken(token: string | null = getToken()): string | null {
+    return decodeToken(token)?.activeBrandId ?? null;
+}
+
+export interface UserInfo {
+    id: string;
+    activeBrandId: string | null;
+}
+
+export function getUserFromToken(): UserInfo | null {
+    const payload = decodeToken(getToken());
+    if (!payload) return null;
+    return { id: payload.id || "", activeBrandId: payload.activeBrandId ?? null };
+}

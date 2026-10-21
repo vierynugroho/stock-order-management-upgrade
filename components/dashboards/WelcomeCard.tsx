@@ -3,10 +3,15 @@ import { Button, GradientCard } from "../ui";
 import { memo } from "react";
 import Link from "next/link";
 import { useCurrentUser } from "@/hooks/useAuth";
+import { usePermissions } from "@/hooks/usePermissions";
+import { REPORT_PERMISSIONS } from "@/lib/permissions";
 
 export const WelcomeCard = memo(function WelcomeCard() {
 
-  const {data} = useCurrentUser() 
+  const { data } = useCurrentUser();
+  const { canAccess } = usePermissions();
+  const user = data?.responseObject;
+  const greetingName = user?.fullname || user?.role || "User";
 
   return (
     <GradientCard gradient="primary" className="relative overflow-hidden">
@@ -21,22 +26,24 @@ export const WelcomeCard = memo(function WelcomeCard() {
             </span>
           </div>
           <h2 className="text-2xl md:text-3xl font-bold">
-            Selamat Datang, {data?.responseObject?.role?.toLocaleUpperCase()}! 👋
+            Selamat Datang, {greetingName}! 👋
           </h2>
           <p className="text-white/80 max-w-md">
             Ini adalah ringkasan performa bisnis Anda hari ini. Semua metrik
             berjalan dengan baik.
           </p>
         </div>
-        <div className="flex gap-3">
-          <Button
-            variant="secondary"
-            className="bg-white/20 text-white hover:bg-white/30 border-0"
-          >
-            <BarChart3 className="mr-2 h-4 w-4" />
-            <Link href={`/report`}>Lihat Laporan</Link>
-          </Button>
-        </div>
+        {canAccess({ anyOf: REPORT_PERMISSIONS }) && (
+          <div className="flex gap-3">
+            <Button
+              variant="secondary"
+              className="bg-white/20 text-white hover:bg-white/30 border-0"
+            >
+              <BarChart3 className="mr-2 h-4 w-4" />
+              <Link href={`/report`}>Lihat Laporan</Link>
+            </Button>
+          </div>
+        )}
       </div>
     </GradientCard>
   );

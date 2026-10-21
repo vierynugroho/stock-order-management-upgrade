@@ -31,15 +31,6 @@ export const loginSchema = z.object({
 })
 export type LoginFormValues = z.infer<typeof loginSchema>
 
-// skema register
-export const registerSchema = z.object({
-  name: z.string().min(3, "Nama minimal 3 karakter"),
-  email: z.string().email("Email tidak valid"),
-  password: z.string().min(6, "Password minimal 6 karakter"),
-  role: z.enum(["superadmin", "admin", "staff"]),
-})
-export type RegisterFormValues = z.infer<typeof registerSchema>
-
 // skema setting
 export const settingSchema = z.object({
   storeName: z.string().min(1, "Nama toko tidak boleh kosong"),

@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useCreateProduct, useUpdateProduct } from "@/hooks/useProducts";
 import { useCategories } from "@/hooks/useCategories";
+import { usePermissions } from "@/hooks/usePermissions";
 import { useToast } from "@/hooks/use-toast";
 import { useRouter } from "next/navigation";
 import type { ProductCreatePayload } from "@/types/api";
@@ -62,8 +63,9 @@ export function ProductForm({
   const updateProduct = useUpdateProduct();
 
   // Fetch categories for dropdown
+  const { can } = usePermissions();
   const { data: categories = [], isLoading: isCategoriesLoading } =
-    useCategories();
+    useCategories(undefined, { enabled: can("category.read") });
 
   const isSubmitting = createProduct.isPending || updateProduct.isPending;
 

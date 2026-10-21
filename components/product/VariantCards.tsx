@@ -79,7 +79,7 @@ const ImageUpload = memo(function ImageUpload({
 import { Card, CardContent, FormFieldWrapper, Input } from "../ui";
 import { Controller, Control, UseFormRegister, UseFormSetValue, FieldArrayWithId, FieldErrors } from "react-hook-form";
 import type { ProductFormValues } from "@/schemas/zod.schemas";
-import { useCurrentUser } from "@/hooks/useAuth";
+import { usePermissions } from "@/hooks/usePermissions";
 import { formatCurrency, parseRupiah } from "@/lib/utils";
 
 interface VariantCardsProps {
@@ -129,8 +129,9 @@ const VariantCards = ({
     setVariantImages(prev => [...prev, null]);
   }, [append, setVariantImages]);
 
-  const {data} = useCurrentUser()
-  const role = data?.responseObject.role
+  // Pengurangan stok dulu khusus superadmin; kini untuk role yang boleh mengelola kategori (Owner).
+  const { can } = usePermissions();
+  const canReduceStock = can("category.update");
 
   const handleRemoveVariant = useCallback(
     (index: number) => {
@@ -259,8 +260,8 @@ const VariantCards = ({
                       validate: (value) => {
                         const originalStock = field.stock ?? 0;
 
-                        if (role === "admin" && value < originalStock) {
-                          return "Admin tidak boleh mengurangi stok";
+                        if (!canReduceStock && value < originalStock) {
+                          return "Role Anda tidak boleh mengurangi stok";
                         }
 
                         return true;

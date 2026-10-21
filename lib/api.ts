@@ -20,17 +20,24 @@ api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   return config;
 });
 
-// response interceptor: jika 401 -> hapus token dan redirect ke /login
+export const NO_ACTIVE_BRAND_MESSAGE = "Brand aktif belum dipilih";
+
+// response interceptor:
+// - 401 -> hapus token dan redirect ke /login
+// - 403 "Brand aktif belum dipilih" -> redirect ke /select-brand
 api.interceptors.response.use(
   (resp: AxiosResponse) => resp,
   (error: unknown) => {
     const axiosError = error as {
-      response?: { status?: number; config?: { url?: string } };
+      response?: { status?: number; data?: { message?: string }; config?: { url?: string } };
       config?: { url?: string };
     };
     const status = axiosError?.response?.status;
     const requestUrl = axiosError?.response?.config?.url || axiosError?.config?.url || "";
     const isLoginRequest = requestUrl.includes("/auth/login");
+    // Pemilih brand sendiri memakai endpoint ini; jangan redirect agar errornya tampil di halaman.
+    const isBrandSessionRequest =
+      requestUrl.includes("/auth/switch-brand") || requestUrl.includes("/auth/current");
 
     // Jangan redirect otomatis ketika login gagal agar pesan error bisa ditampilkan di form.
     if (status === 401 && !isLoginRequest) {
@@ -39,6 +46,16 @@ api.interceptors.response.use(
         // pakai replace supaya tidak menumpuk history
         window.location.href = "/login";
       }
+    }
+
+    if (
+      status === 403 &&
+      axiosError?.response?.data?.message === NO_ACTIVE_BRAND_MESSAGE &&
+      !isBrandSessionRequest &&
+      typeof window !== "undefined" &&
+      window.location.pathname !== "/select-brand"
+    ) {
+      window.location.href = "/select-brand";
     }
     return Promise.reject(error);
   }

@@ -12,10 +12,11 @@ export const categoryKeys = {
 };
 
 // * Hook to fetch all categories
-export function useCategories(params?: CategoryQueryParams) {
+export function useCategories(params?: CategoryQueryParams, options?: { enabled?: boolean }) {
     return useQuery({
         queryKey: categoryKeys.list(params || {}),
         queryFn: () => categoryService.fetchCategories(params),
+        enabled: options?.enabled ?? true,
     });
 }
 

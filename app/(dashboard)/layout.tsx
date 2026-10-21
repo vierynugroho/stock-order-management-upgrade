@@ -6,6 +6,7 @@ import { useState, useCallback, memo, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { isAuthenticated } from "@/lib/auth";
 import { LoadingState } from "@/components/shared/LoadingState";
+import { RouteGuard } from "@/components/layout/RouteGuard";
 
 const Footer = memo(function Footer() {
   return (
@@ -53,7 +54,7 @@ export default function DashboardLayout({
       <div className="flex-1 flex flex-col md:ml-72 min-w-0">
         <Header onMenuClick={handleOpenSidebar} />
         <main className="flex-1 p-4 md:p-6 max-w-7xl mx-auto w-full animate-fade-in">
-          {children}
+          <RouteGuard>{children}</RouteGuard>
         </main>
         <Footer />
       </div>

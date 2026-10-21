@@ -14,40 +14,95 @@ import {
   ChevronDown,
   X,
   Sparkles,
+  ShieldCheck,
+  Building2,
 } from "lucide-react";
-import { useState, useCallback, memo } from "react";
+import { useState, useCallback, memo, useMemo } from "react";
 import Image from "next/image";
+import { usePermissions } from "@/hooks/usePermissions";
+import {
+  REPORT_PERMISSIONS,
+  ROLE_ACCESS_PERMISSIONS,
+  SETTINGS_PERMISSIONS,
+  type AccessRule,
+} from "@/lib/permissions";
+
+interface SubMenuItem {
+  title: string;
+  href: string;
+  access?: AccessRule;
+}
 
 interface MenuItem {
   title: string;
   href: string;
   icon: React.ComponentType<{ className?: string }>;
   color: string;
-  submenu?: { title: string; href: string }[];
+  /** Syarat tampil; tanpa `access` = selalu tampil. */
+  access?: AccessRule;
+  submenu?: SubMenuItem[];
 }
 
-const menuItems: MenuItem[] = [
+/** Sub-menu Settings beserta permission-nya (dipakai juga oleh link "Pengaturan" di Header). */
+export const SETTINGS_LINKS: SubMenuItem[] = [
+  { title: "General", href: "/settings", access: { anyOf: ["shop.manage"] } },
+  { title: "Payment Accounts", href: "/settings/payment-accounts", access: { anyOf: ["payment-method.read"] } },
+  { title: "Shipping Origin", href: "/settings/shipping-origins", access: { anyOf: ["delivery-place.read"] } },
+  { title: "Sales Channel", href: "/settings/sales-channels", access: { anyOf: ["sales-channel.read"] } },
+];
+
+interface MenuSection {
+  label: string;
+  items: MenuItem[];
+}
+
+const menuSections: MenuSection[] = [
   {
-    title: "Dashboard",
-    href: "/dashboard",
-    icon: LayoutDashboard,
-    color: "text-primary",
+    label: "MENU UTAMA",
+    items: [
+      {
+        title: "Dashboard",
+        href: "/dashboard",
+        icon: LayoutDashboard,
+        color: "text-primary",
+      },
+      { title: "Order", href: "/orders", icon: ShoppingCart, color: "text-info", access: { anyOf: ["order.read"] } },
+      { title: "Product", href: "/products", icon: Package, color: "text-success", access: { anyOf: ["product.read"] } },
+      { title: "Customers", href: "/customers", icon: Users, color: "text-pink", access: { anyOf: ["customer.read"] } },
+    ],
   },
-  { title: "Order", href: "/orders", icon: ShoppingCart, color: "text-info" },
-  { title: "Product", href: "/products", icon: Package, color: "text-success" },
-  { title: "Customers", href: "/customers", icon: Users, color: "text-pink" },
-  { title: "Report", href: "/report", icon: FileText, color: "text-purple" },
-  { title: "Expenses", href: "/expenses", icon: Wallet, color: "text-orange" },
   {
-    title: "Settings",
-    href: "/settings",
-    icon: Settings,
-    color: "text-muted-foreground",
-    submenu: [
-      { title: "General", href: "/settings" },
-      { title: "Payment Accounts", href: "/settings/payment-accounts" },
-      { title: "Shipping Origin", href: "/settings/shipping-origins" },
-      { title: "Sales Channel", href: "/settings/sales-channels" },
+    label: "ANALITIK",
+    items: [
+      { title: "Report", href: "/report", icon: FileText, color: "text-purple", access: { anyOf: REPORT_PERMISSIONS } },
+      { title: "Expenses", href: "/expenses", icon: Wallet, color: "text-orange", access: { anyOf: ["expense.read"] } },
+    ],
+  },
+  {
+    label: "PENGATURAN",
+    items: [
+      {
+        title: "Settings",
+        href: "/settings",
+        icon: Settings,
+        color: "text-muted-foreground",
+        access: { anyOf: SETTINGS_PERMISSIONS },
+        submenu: SETTINGS_LINKS,
+      },
+      {
+        title: "Role Access",
+        href: "/role-access",
+        icon: ShieldCheck,
+        color: "text-teal",
+        access: { anyOf: ROLE_ACCESS_PERMISSIONS },
+      },
+      {
+        title: "Platform",
+        href: "/platform/brands",
+        icon: Building2,
+        color: "text-cyan",
+        access: { platformAdmin: true },
+      },
     ],
   },
 ];
@@ -185,6 +240,26 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
     setExpandedMenu((prev) => (prev === href ? null : href));
   }, []);
 
+  // Menu & sub-menu disaring sesuai permission brand aktif; section kosong disembunyikan.
+  const { canAccess } = usePermissions();
+  const visibleSections = useMemo(
+    () =>
+      menuSections
+        .map((section) => ({
+          ...section,
+          items: section.items
+            .filter((item) => canAccess(item.access))
+            .map((item) =>
+              item.submenu
+                ? { ...item, submenu: item.submenu.filter((sub) => canAccess(sub.access)) }
+                : item
+            )
+            .filter((item) => !item.submenu || item.submenu.length > 0),
+        }))
+        .filter((section) => section.items.length > 0),
+    [canAccess]
+  );
+
   return (
     <>
       {isOpen && (
@@ -236,48 +311,24 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
         </div>
 
         <nav className="flex-1 overflow-y-auto p-4 space-y-2">
-          <p className="text-xs font-medium text-muted-foreground px-3 mb-2">
-            MENU UTAMA
-          </p>
-          {menuItems.slice(0, 4).map((item) => (
-            <MenuItemComponent
-              key={item.href}
-              item={item}
-              pathname={pathname}
-              expandedMenu={expandedMenu}
-              onToggleExpand={handleToggleExpand}
-              onClose={onClose}
-            />
-          ))}
-          <div className="pt-4 pb-2">
-            <p className="text-xs font-medium text-muted-foreground px-3 mb-2">
-              ANALITIK
-            </p>
-          </div>
-          {menuItems.slice(4, 6).map((item) => (
-            <MenuItemComponent
-              key={item.href}
-              item={item}
-              pathname={pathname}
-              expandedMenu={expandedMenu}
-              onToggleExpand={handleToggleExpand}
-              onClose={onClose}
-            />
-          ))}
-          <div className="pt-4 pb-2">
-            <p className="text-xs font-medium text-muted-foreground px-3 mb-2">
-              PENGATURAN
-            </p>
-          </div>
-          {menuItems.slice(6).map((item) => (
-            <MenuItemComponent
-              key={item.href}
-              item={item}
-              pathname={pathname}
-              expandedMenu={expandedMenu}
-              onToggleExpand={handleToggleExpand}
-              onClose={onClose}
-            />
+          {visibleSections.map((section, index) => (
+            <div key={section.label} className="space-y-2">
+              <div className={index === 0 ? undefined : "pt-4 pb-2"}>
+                <p className="text-xs font-medium text-muted-foreground px-3 mb-2">
+                  {section.label}
+                </p>
+              </div>
+              {section.items.map((item) => (
+                <MenuItemComponent
+                  key={item.href}
+                  item={item}
+                  pathname={pathname}
+                  expandedMenu={expandedMenu}
+                  onToggleExpand={handleToggleExpand}
+                  onClose={onClose}
+                />
+              ))}
+            </div>
           ))}
         </nav>
       </aside>

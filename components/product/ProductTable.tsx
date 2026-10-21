@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
 import type { Product } from "@/types";
-import { useCurrentUser } from "@/hooks/useAuth";
+import { usePermissions } from "@/hooks/usePermissions";
 
 interface ProductTableProps {
   products: Product[];
@@ -83,8 +83,9 @@ const ProductRow = memo(function ProductRow({
   ];
   const gradientIndex = index % gradientColors.length;
 
-  const { data } = useCurrentUser()
-  const role = data?.responseObject.role
+  // Aksi hapus dulu khusus superadmin; kini untuk role yang boleh mengelola kategori (Owner).
+  const { can } = usePermissions();
+  const canManageProducts = can("category.update");
 
   return (
     <tr
@@ -142,7 +143,7 @@ const ProductRow = memo(function ProductRow({
           </IconButton>
 
           {
-            role?.toLocaleLowerCase() === "superadmin" ?
+            canManageProducts ?
               <IconButton
                 color="destructive"
                 size="sm"
@@ -177,8 +178,8 @@ const ProductMobileCard = memo(function ProductMobileCard({
   ];
   const gradientIndex = index % gradientColors.length;
 
-  const { data } = useCurrentUser();
-  const role = data?.responseObject.role;
+  const { can } = usePermissions();
+  const canManageProducts = can("category.update");
 
   return (
     <div
@@ -204,7 +205,7 @@ const ProductMobileCard = memo(function ProductMobileCard({
               <IconButton color="warning" size="sm" onClick={() => onEdit(product)}>
                 <Edit className="h-4 w-4" />
               </IconButton>
-              {role?.toLocaleLowerCase() === "superadmin" && (
+              {canManageProducts && (
                 <IconButton color="destructive" size="sm" onClick={() => onDelete(product.id)}>
                   <Trash2 className="h-4 w-4" />
                 </IconButton>

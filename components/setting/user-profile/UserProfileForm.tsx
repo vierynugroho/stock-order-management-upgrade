@@ -23,7 +23,10 @@ interface UserProfileFormProps {
     fullname: string;
     email: string;
     phoneNumber: string;
-    role?: string;
+    /** Nama role di brand aktif (null bila belum ada) */
+    role?: string | null;
+    /** Nama brand aktif, ditampilkan di samping role */
+    brandName?: string | null;
   };
   /** Callback setelah submit berhasil */
   onSuccess?: () => void;
@@ -147,9 +150,12 @@ const UserProfileForm = ({
             {initialData?.role && (
               <div className="flex items-center gap-2 p-3 rounded-xl bg-muted/50 border border-border/50">
                 <span className="text-sm text-muted-foreground">Role:</span>
-                <span className="px-2.5 py-1 text-xs font-medium rounded-full gradient-primary text-white capitalize">
+                <span className="px-2.5 py-1 text-xs font-medium rounded-full gradient-primary text-white">
                   {initialData.role}
                 </span>
+                {initialData.brandName && (
+                  <span className="text-sm text-muted-foreground">di {initialData.brandName}</span>
+                )}
               </div>
             )}
 

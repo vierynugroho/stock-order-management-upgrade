@@ -10,6 +10,8 @@ import { LoadingState } from "@/components/shared/LoadingState";
 export default function ProfilePage() {
   const { data, isLoading, error, refetch } = useCurrentUser();
   const user = data?.responseObject;
+  // Role kini per brand: tampilkan role di brand aktif
+  const roleLabel = user?.role || (user?.isPlatformAdmin ? "Platform Admin" : "-");
 
   if (isLoading) {
     return (
@@ -53,8 +55,10 @@ export default function ProfilePage() {
             <User className="h-5 w-5 text-primary" />
           </div>
           <div>
-            <p className="text-2xl font-bold capitalize">{user?.role || "-"}</p>
-            <p className="text-xs text-muted-foreground">Role Akun</p>
+            <p className="text-2xl font-bold">{roleLabel}</p>
+            <p className="text-xs text-muted-foreground">
+              {user?.activeBrand ? `Role di ${user.activeBrand.name}` : "Role Akun"}
+            </p>
           </div>
         </Card>
         <Card className="p-4 space-y-2">
@@ -74,8 +78,9 @@ export default function ProfilePage() {
             id: user.id,
             fullname: user.fullname,
             email: user.email,
-            phoneNumber: user.phoneNumber,
+            phoneNumber: user.phoneNumber ?? "",
             role: user.role,
+            brandName: user.activeBrand?.name,
           }}
           onSuccess={() => refetch()}
         />

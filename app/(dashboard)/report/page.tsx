@@ -63,10 +63,15 @@ export default function ReportPage() {
   };
 
   const { can } = usePermissions();
-  // Laporan order = sumber ringkasan/statistik; angka keuangan butuh izin laporan transaksi.
+  // Laporan order = sumber statistik penjualan non-keuangan (Admin & Owner).
   const canViewOrdersReport = can("report.orders.view");
-  const canViewFinancials = can("report.transactions.view") && canViewOrdersReport;
+  // Angka keuangan & grafik order/pengeluaran: hanya role dengan izin laporan transaksi (Owner).
+  const canViewFinancials = can("report.transactions.view");
   const canViewExpensesReport = can("report.expenses.view");
+  const showOrderChart = canViewFinancials && can("order.read");
+  const showExpensesChart = canViewFinancials && can("expense.read");
+  const showCustomerChart = can("customer.read");
+  const showProductChart = can("product.read");
 
   const {
     data: ordersReport,
@@ -80,13 +85,13 @@ export default function ReportPage() {
     isLoading: isLoadingExpenses,
   } = useReportExpenses(appliedQueryParams, { enabled: canViewExpensesReport });
 
-  const {chartData: orderData, isLoading: isLoadingOrderChart } = useOrderChartData(appliedQueryParams);
+  const {chartData: orderData, isLoading: isLoadingOrderChart } = useOrderChartData(appliedQueryParams, { enabled: showOrderChart });
 
-  const {chartData: expensesData, isLoading: isLoadingExpensesChart} = useExpensesChartData(appliedQueryParams);
+  const {chartData: expensesData, isLoading: isLoadingExpensesChart} = useExpensesChartData(appliedQueryParams, { enabled: showExpensesChart });
 
-  const {chartData: customerData, isLoading: isLoadingCustomerChart} = useCustomerChartData(appliedQueryParams);
+  const {chartData: customerData, isLoading: isLoadingCustomerChart} = useCustomerChartData(appliedQueryParams, { enabled: showCustomerChart });
 
-  const {chartData: productData, isLoading: isLoadingProductChart} = useProductChartData(appliedQueryParams);
+  const {chartData: productData, isLoading: isLoadingProductChart} = useProductChartData(appliedQueryParams, { enabled: showProductChart });
 
   const isLoading = isLoadingOrders || isLoadingExpenses;
 
@@ -185,29 +190,33 @@ export default function ReportPage() {
         </>
       )}
 
-      {canViewOrdersReport && (
+      {(showOrderChart || showExpensesChart) && (
         <div className="grid gap-6 lg:grid-cols-2">
-          <ChartPlaceholder
-            title="Grafik Order"
-            description="Tren Jumlah Data Order"
-            icon={TrendingUp}
-            color="border-primary/20"
-            data={orderData}
-            isLoading={isLoadingOrderChart}
-          />
-          <ChartPlaceholder
-            title="Grafik Pengeluaran"
-            description="Tren Jumlah Data Pengeluaran"
-            icon={TrendingUp}
-            color="border-primary/20"
-            data={expensesData}
-            isLoading={isLoadingExpensesChart}
-          />
+          {showOrderChart && (
+            <ChartPlaceholder
+              title="Grafik Order"
+              description="Tren Jumlah Data Order"
+              icon={TrendingUp}
+              color="border-primary/20"
+              data={orderData}
+              isLoading={isLoadingOrderChart}
+            />
+          )}
+          {showExpensesChart && (
+            <ChartPlaceholder
+              title="Grafik Pengeluaran"
+              description="Tren Jumlah Data Pengeluaran"
+              icon={TrendingUp}
+              color="border-primary/20"
+              data={expensesData}
+              isLoading={isLoadingExpensesChart}
+            />
+          )}
         </div>
       )}
 
       <div className="grid gap-6 lg:grid-cols-2">
-        {can("customer.read") && (
+        {showCustomerChart && (
           <ChartPlaceholder
             title="Grafik Customer"
             description="Tren Jumlah Data Customer"
@@ -217,7 +226,7 @@ export default function ReportPage() {
             isLoading={isLoadingCustomerChart}
           />
         )}
-        {can("product.read") && (
+        {showProductChart && (
           <ChartPlaceholder
             title="Grafik Product"
             description="Tren Jumlah Data Product"

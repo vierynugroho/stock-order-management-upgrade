@@ -14,7 +14,7 @@ import { LoadingState } from "../shared/LoadingState";
 import { ErrorState } from "../shared/ErrorState";
 import { BrandSwitcher } from "./BrandSwitcher";
 import { usePermissions } from "@/hooks/usePermissions";
-import { SETTINGS_LINKS } from "./Sidebar";
+import { SETTINGS_LINKS } from "@/lib/permissions";
 
 interface HeaderProps {
   onMenuClick: () => void;

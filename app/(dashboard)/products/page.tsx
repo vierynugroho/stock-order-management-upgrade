@@ -29,6 +29,7 @@ import { ProductStats } from "@/components/product/ProductStats";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { usePermissions } from "@/hooks/usePermissions";
+import { CATEGORY_MANAGE_PERMISSIONS } from "@/lib/permissions";
 
 export default function ProductPage() {
   const router = useRouter();
@@ -36,9 +37,10 @@ export default function ProductPage() {
   const [filters, setFilters] = useState<ProductQueryParams>({});
   const [isExportDialogOpen, setIsExportDialogOpen] = useState(false);
 
-  const { can } = usePermissions();
-  // Kategori butuh izin category.read (role Admin bawaan tidak punya) — jangan fetch bila tidak ada.
+  const { can, canAccess } = usePermissions();
+  // Filter kategori butuh category.read; tombol "Kategori" (halaman kelola) butuh izin kelola kategori.
   const canReadCategories = can("category.read");
+  const canManageCategories = canAccess({ anyOf: CATEGORY_MANAGE_PERMISSIONS });
   const { data: categories = [], isLoading: isLoadingCategories } =
     useCategories(undefined, { enabled: canReadCategories });
 
@@ -144,7 +146,7 @@ export default function ProductPage() {
         </div>
 
         <div className="flex gap-2 flex-wrap">
-          {canReadCategories && (
+          {canManageCategories && (
             <Button
               variant="outline"
               size="sm"

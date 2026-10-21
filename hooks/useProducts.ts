@@ -10,10 +10,11 @@ export const productKeys = {
     detail: (id: string) => [...productKeys.details(), id] as const,
 };
 
-export function useProducts(params?: ProductQueryParams) {
+export function useProducts(params?: ProductQueryParams, options?: { enabled?: boolean }) {
     return useQuery({
         queryKey: productKeys.list(params || {}),
         queryFn: () => productService.fetchProducts(params),
+        enabled: options?.enabled ?? true,
     });
 }
 

@@ -12,10 +12,11 @@ export const expenseKeys = {
     stats: () => [...expenseKeys.all, "stats"] as const,
 };
 
-export function useExpenses(params?: ExpenseQueryParams) {
+export function useExpenses(params?: ExpenseQueryParams, options?: { enabled?: boolean }) {
     return useQuery({
         queryKey: expenseKeys.list(params || {}),
         queryFn: () => expenseService.fetchExpenses(params),
+        enabled: options?.enabled ?? true,
     });
 }
 

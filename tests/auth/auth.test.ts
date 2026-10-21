@@ -13,6 +13,8 @@ import * as meRoute from "../../app/api/auth/me/route";
 import * as switchBrandRoute from "../../app/api/auth/switch-brand/route";
 import * as categoriesRoute from "../../app/api/categories/route";
 import * as ordersRoute from "../../app/api/orders/route";
+import * as reportOrdersRoute from "../../app/api/reports/orders/route";
+import * as reportTransactionsRoute from "../../app/api/reports/transactions/route";
 import { basePrisma } from "../../server/config/prisma";
 import { currentContext } from "../../server/http/context";
 import { createHandler } from "../../server/http/handler";
@@ -80,6 +82,9 @@ describe("auth brand-aware + guard permission", () => {
     assert.equal(me.role, "Admin");
     assert.ok(me.permissions.includes("order.read"));
     assert.ok(!me.permissions.includes("role.manage"));
+    assert.ok(me.permissions.includes("category.read"));
+    assert.ok(me.permissions.includes("report.orders.view"));
+    assert.ok(!me.permissions.includes("report.transactions.view"));
     assert.deepEqual(me.activeBrand, { id: defaultBrandId, name: me.activeBrand.name, slug: "albana-clodi" });
     assert.equal(me.brands.length, 1);
   });
@@ -103,6 +108,16 @@ describe("auth brand-aware + guard permission", () => {
     const res = await call(categoriesRoute.POST, { url: "/api/categories", token: adminToken, json: { name: "x" } });
     assert.equal(res.status, 403);
     assert.equal(res.body.message, "Forbidden - tidak memiliki izin category.create");
+  });
+
+  it("Admin bawaan tetap bisa membaca kategori & laporan order (akses pra-migrasi), tidak laporan transaksi", async () => {
+    const categories = await call(categoriesRoute.GET, { url: "/api/categories", token: adminToken });
+    assert.equal(categories.status, 200, JSON.stringify(categories.body));
+    const orders = await call(reportOrdersRoute.GET, { url: "/api/reports/orders", token: adminToken });
+    assert.equal(orders.status, 200, JSON.stringify(orders.body));
+    const transactions = await call(reportTransactionsRoute.GET, { url: "/api/reports/transactions", token: adminToken });
+    assert.equal(transactions.status, 403);
+    assert.equal(transactions.body.message, "Forbidden - tidak memiliki izin report.transactions.view");
   });
 
   it("GET /api/orders tanpa brand aktif → 403 Brand aktif belum dipilih", async () => {

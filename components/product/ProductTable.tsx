@@ -83,9 +83,9 @@ const ProductRow = memo(function ProductRow({
   ];
   const gradientIndex = index % gradientColors.length;
 
-  // Aksi hapus dulu khusus superadmin; kini untuk role yang boleh mengelola kategori (Owner).
+  // Aksi hapus dulu khusus superadmin; kini butuh product.delete (API) + category.update (Owner, bukan Admin).
   const { can } = usePermissions();
-  const canManageProducts = can("category.update");
+  const canManageProducts = can("product.delete") && can("category.update");
 
   return (
     <tr
@@ -179,7 +179,7 @@ const ProductMobileCard = memo(function ProductMobileCard({
   const gradientIndex = index % gradientColors.length;
 
   const { can } = usePermissions();
-  const canManageProducts = can("category.update");
+  const canManageProducts = can("product.delete") && can("category.update");
 
   return (
     <div

@@ -23,15 +23,11 @@ import { usePermissions } from "@/hooks/usePermissions";
 import {
   REPORT_PERMISSIONS,
   ROLE_ACCESS_PERMISSIONS,
+  SETTINGS_LINKS,
   SETTINGS_PERMISSIONS,
   type AccessRule,
+  type NavLink,
 } from "@/lib/permissions";
-
-interface SubMenuItem {
-  title: string;
-  href: string;
-  access?: AccessRule;
-}
 
 interface MenuItem {
   title: string;
@@ -40,16 +36,8 @@ interface MenuItem {
   color: string;
   /** Syarat tampil; tanpa `access` = selalu tampil. */
   access?: AccessRule;
-  submenu?: SubMenuItem[];
+  submenu?: NavLink[];
 }
-
-/** Sub-menu Settings beserta permission-nya (dipakai juga oleh link "Pengaturan" di Header). */
-export const SETTINGS_LINKS: SubMenuItem[] = [
-  { title: "General", href: "/settings", access: { anyOf: ["shop.manage"] } },
-  { title: "Payment Accounts", href: "/settings/payment-accounts", access: { anyOf: ["payment-method.read"] } },
-  { title: "Shipping Origin", href: "/settings/shipping-origins", access: { anyOf: ["delivery-place.read"] } },
-  { title: "Sales Channel", href: "/settings/sales-channels", access: { anyOf: ["sales-channel.read"] } },
-];
 
 interface MenuSection {
   label: string;

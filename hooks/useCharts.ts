@@ -29,7 +29,7 @@ function getGroupingContext(date: Date, params?: import("@/types/api").ReportQue
 }
 
 
-export function useOrderChartData(params?: import("@/types/api").ReportQueryParams) {
+export function useOrderChartData(params?: import("@/types/api").ReportQueryParams, options?: { enabled?: boolean }) {
   // `useOrders` expects `OrderQueryParams` where `orderYear` is a number
   const queryParams = { 
     ...params, 
@@ -39,7 +39,7 @@ export function useOrderChartData(params?: import("@/types/api").ReportQueryPara
     endDate: params?.endDate
   };
   
-  const { data: monthlyReport, isLoading, isError, refetch } = useOrders(queryParams);
+  const { data: monthlyReport, isLoading, isError, refetch } = useOrders(queryParams, options);
 
   // Map API orders to frontend Order type to get consistent total calculations
   const rawOrders = Array.isArray(monthlyReport) ? monthlyReport : [];
@@ -72,7 +72,7 @@ export function useOrderChartData(params?: import("@/types/api").ReportQueryPara
 }
 
 
-export function useCustomerChartData(params?: import("@/types/api").ReportQueryParams) {
+export function useCustomerChartData(params?: import("@/types/api").ReportQueryParams, options?: { enabled?: boolean }) {
   const queryParams = { 
     ...params, 
     year: params?.year ? parseInt(params.year) : new Date().getFullYear(),
@@ -84,7 +84,7 @@ export function useCustomerChartData(params?: import("@/types/api").ReportQueryP
     isLoading,
     isError,
     refetch,
-  } = useCustomers(queryParams);
+  } = useCustomers(queryParams, options);
 
   // ✅ ambil array customer dengan aman
   const customers = Array.isArray(customersResponse) ? customersResponse : [];
@@ -119,7 +119,7 @@ export function useCustomerChartData(params?: import("@/types/api").ReportQueryP
 }
 
 
-export function useProductChartData(params?: import("@/types/api").ReportQueryParams) {
+export function useProductChartData(params?: import("@/types/api").ReportQueryParams, options?: { enabled?: boolean }) {
   const queryParams = { 
     ...params, 
     year: params?.year ? parseInt(params.year) : new Date().getFullYear(),
@@ -131,7 +131,7 @@ export function useProductChartData(params?: import("@/types/api").ReportQueryPa
     isLoading,
     isError,
     refetch,
-  } = useProducts(queryParams);
+  } = useProducts(queryParams, options);
 
   // ✅ ambil array product dengan aman
   const products = Array.isArray(productResponse) ? productResponse : [];
@@ -166,7 +166,7 @@ export function useProductChartData(params?: import("@/types/api").ReportQueryPa
 }
 
 
-export function useExpensesChartData(params?: import("@/types/api").ReportQueryParams) {
+export function useExpensesChartData(params?: import("@/types/api").ReportQueryParams, options?: { enabled?: boolean }) {
   const queryParams = { 
     ...params, 
     year: params?.year ? parseInt(params.year) : new Date().getFullYear(),
@@ -178,7 +178,7 @@ export function useExpensesChartData(params?: import("@/types/api").ReportQueryP
     isLoading,
     isError,
     refetch,
-  } = useExpenses(queryParams);
+  } = useExpenses(queryParams, options);
 
   // ambil array expenses dengan aman
   const expensesData = expensesResponse?.data;

@@ -11,10 +11,11 @@ export const customerKeys = {
     detail: (id: string) => [...customerKeys.details(), id] as const,
 };
 
-export function useCustomers(params?: CustomerQueryParams) {
+export function useCustomers(params?: CustomerQueryParams, options?: { enabled?: boolean }) {
     return useQuery({
         queryKey: customerKeys.list(params || {}),
         queryFn: () => customerService.fetchCustomers(params),
+        enabled: options?.enabled ?? true,
     });
 }
 

@@ -129,9 +129,9 @@ const VariantCards = ({
     setVariantImages(prev => [...prev, null]);
   }, [append, setVariantImages]);
 
-  // Pengurangan stok dulu khusus superadmin; kini untuk role yang boleh mengelola kategori (Owner).
+  // Sama dengan server validateStock: tanpa shop.manage (mis. Admin) stok tidak boleh dikurangi.
   const { can } = usePermissions();
-  const canReduceStock = can("category.update");
+  const canReduceStock = can("shop.manage");
 
   const handleRemoveVariant = useCallback(
     (index: number) => {

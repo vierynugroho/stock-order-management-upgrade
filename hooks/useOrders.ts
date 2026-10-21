@@ -13,10 +13,11 @@ export const orderKeys = {
     detail: (id: string) => [...orderKeys.details(), id] as const,
 };
 
-export function useOrders(params?: OrderQueryParams) {
+export function useOrders(params?: OrderQueryParams, options?: { enabled?: boolean }) {
     return useQuery({
         queryKey: orderKeys.list(params || {}),
         queryFn: () => orderService.fetchOrders(params),
+        enabled: options?.enabled ?? true,
     });
 }
 

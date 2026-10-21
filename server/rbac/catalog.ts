@@ -75,16 +75,18 @@ export type PermissionCode = (typeof PERMISSIONS)[number]["code"];
 
 export const OWNER_ROLE_NAME = "Owner";
 
-/** Permission yang TIDAK dimiliki role Admin bawaan. */
+/**
+ * Permission yang TIDAK dimiliki role Admin bawaan. `category.read` & `report.orders.view` sengaja dimiliki Admin
+ * (sebelum migrasi Admin bisa membaca kategori & laporan order); diberikan ke role Admin lama oleh
+ * prisma/sql/012_admin_default_read_access.sql.
+ */
 const ADMIN_EXCLUDED: readonly PermissionCode[] = [
 	"category.create",
-	"category.read",
 	"category.update",
 	"category.delete",
 	"role.manage",
 	"shop.manage",
 	"user.invite",
-	"report.orders.view",
 	"report.transactions.view",
 ];
 

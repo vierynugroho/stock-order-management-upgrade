@@ -1,4 +1,4 @@
-// Test migrasi multi-brand (006–011): skema akhir = schema.prisma, backfill brand default dari data lama,
+// Test migrasi multi-brand (006–012): skema akhir = schema.prisma, backfill brand default dari data lama,
 // idempoten bila dijalankan ulang, FK brand_id RESTRICT, index query per brand, dan katalog permission identik dengan
 // server/rbac/catalog.ts.
 import assert from "node:assert/strict";
@@ -154,6 +154,19 @@ describe("migrasi multi-brand 006–011", () => {
         const expected = role.permissions === "ALL" ? PERMISSIONS.map((p) => p.code) : role.permissions;
         assert.deepEqual(granted.map((r) => r.code).sort(), [...expected].sort(), role.name);
       }
+      // 012 idempoten; hanya role 'Admin' bawaan yang diberi kode baru (role kustom bernama Admin tidak).
+      const before = await count(c, "role_permissions");
+      await c.query(sqlFile("012_admin_default_read_access.sql"));
+      assert.equal(await count(c, "role_permissions"), before);
+      const { rows: brandRows } = await c.query("SELECT id FROM brands WHERE slug = 'albana-clodi'");
+      await c.query("UPDATE roles SET is_default = false WHERE brand_id = $1 AND name = 'Admin'", [brandRows[0].id]);
+      await c.query(
+        `DELETE FROM role_permissions WHERE role_id = (SELECT id FROM roles WHERE brand_id = $1 AND name = 'Admin')
+         AND permission_id = (SELECT id FROM permissions WHERE code = 'category.read')`,
+        [brandRows[0].id],
+      );
+      await c.query(sqlFile("012_admin_default_read_access.sql"));
+      assert.equal(await count(c, "role_permissions"), before - 1);
     });
   });
 
@@ -180,6 +193,7 @@ describe("migrasi multi-brand 006–011", () => {
         "009_brand_fk_restrict.sql",
         "010_brand_query_indexes.sql",
         "011_user_brand_roles_brand_index.sql",
+        "012_admin_default_read_access.sql",
       ]);
 
       const brand = await defaultBrand(c);
@@ -216,7 +230,13 @@ describe("migrasi multi-brand 006–011", () => {
         ).rows.map((r) => r.code as string);
       assert.equal((await perms("Owner")).length, PERMISSIONS.length);
       const admin = await perms("Admin");
-      assert.ok(admin.length > 0);
+      // Setelah 012 role Admin hasil backfill = template DEFAULT_ROLES (termasuk category.read & report.orders.view).
+      const adminTemplate = DEFAULT_ROLES.find((r) => r.name === "Admin")?.permissions;
+      assert.ok(Array.isArray(adminTemplate));
+      assert.deepEqual([...admin].sort(), [...adminTemplate].sort());
+      assert.ok(admin.includes("category.read"));
+      assert.ok(admin.includes("report.orders.view"));
+      assert.ok(!admin.includes("category.create"));
       assert.ok(!admin.includes("role.manage"));
       assert.ok((await perms("Staff")).includes("order.create"));
 

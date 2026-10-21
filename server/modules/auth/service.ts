@@ -97,11 +97,9 @@ class AuthService {
 				updatedUserData.password = hashedPassword;
 			}
 
-			const dataToUpdate = updatedUserData;
-
 			const user = await basePrisma().user.update({
 				where: { id: userId },
-				data: dataToUpdate,
+				data: updatedUserData,
 				select: {
 					id: true,
 					email: true,

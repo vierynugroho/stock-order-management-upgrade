@@ -1,6 +1,7 @@
 // Validasi id yang datang dari body request: extension scoping Prisma tidak menyentuh FK skalar di `data`
 // (mis. ordererCustomerId) maupun nested `connect`, sehingga id milik brand lain harus ditolak sebelum dipakai.
 import { ServiceResponse } from "@/server/common/models/serviceResponse";
+import { UUID_RE } from "@/server/common/utils/commonValidation";
 import { prismaClient } from "@/server/config/prisma";
 import { Prisma } from "@prisma/client";
 import { StatusCodes } from "http-status-codes";
@@ -17,8 +18,6 @@ export type BrandRefModel =
 export type BrandRefs = Partial<Record<BrandRefModel, unknown[]>>;
 
 export const BRAND_REF_NOT_FOUND = "Data tidak ditemukan di brand aktif";
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Hanya string UUID yang diperiksa. Kosong/null/undefined = tidak diisi. Nilai bukan UUID tidak mungkin cocok
 // dengan baris mana pun (kolom id bertipe uuid), jadi dibiarkan untuk ditolak oleh validasi schema / Prisma.

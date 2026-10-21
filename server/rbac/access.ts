@@ -1,6 +1,7 @@
 // Resolusi akses user di sebuah brand: keanggotaan, role, dan kode permission. Dibaca dari DB setiap request
 // (tidak disematkan di token) sehingga perubahan role langsung berlaku.
 import { basePrisma } from "@/server/config/prisma";
+import { UUID_RE } from "@/server/common/utils/commonValidation";
 import { PERMISSIONS, type PermissionCode } from "./catalog";
 
 export type BrandRef = { id: string; name: string; slug: string };
@@ -10,7 +11,6 @@ export type AccessUser = { id: string; isPlatformAdmin: boolean };
 
 const ALL_CODES: PermissionCode[] = PERMISSIONS.map((p) => p.code);
 const KNOWN_CODES = new Set<string>(ALL_CODES);
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Akses user ke brand `brandId` (satu query). `null` bila brand tidak ada / nonaktif, atau user bukan anggota

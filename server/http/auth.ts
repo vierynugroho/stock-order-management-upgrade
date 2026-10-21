@@ -1,4 +1,5 @@
 import { ServiceResponse } from "@/server/common/models/serviceResponse";
+import { UUID_RE } from "@/server/common/utils/commonValidation";
 import { basePrisma } from "@/server/config/prisma";
 import { StatusCodes } from "http-status-codes";
 import jwt from "jsonwebtoken";
@@ -24,8 +25,6 @@ export const signToken = (payload: TokenPayload): string =>
 const invalidToken = (): AuthResult => ({
 	error: ServiceResponse.failure("Unauthorized - Token tidak valid", null, StatusCodes.UNAUTHORIZED),
 });
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Port dari middleware authenticate. Token format lama `{ id }` tetap valid dengan activeBrandId = null.
 export const authenticate = async (req: Request): Promise<AuthResult> => {

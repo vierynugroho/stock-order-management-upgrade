@@ -3,6 +3,8 @@ import "../helpers/testEnv";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import * as catchAll from "../../app/api/[...path]/route";
 import * as currentRoute from "../../app/api/auth/current/route";
@@ -21,6 +23,8 @@ import { call, loginAs, tokenFor } from "../helpers/http";
 
 const ADMIN = { email: "admin1@albana.com", password: "admin-albana-clodi-123" };
 const SUPERADMIN = { email: "superadmin@albana.com", password: "superadmin-albana-clodi-250425" };
+
+const REPO_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
 const decode = (token: string) => jwt.decode(token) as { id: string; activeBrandId?: string | null };
 
@@ -42,6 +46,8 @@ describe("auth brand-aware + guard permission", () => {
   });
 
   after(async () => {
+    // Brand B fixture khusus file ini (tanpa role/keanggotaan); hapus agar tidak tertinggal untuk test lain.
+    await basePrisma().brand.delete({ where: { id: brandB } });
     await basePrisma().$disconnect();
   });
 
@@ -175,13 +181,18 @@ describe("auth brand-aware + guard permission", () => {
   });
 
   it("PATCH /api/auth/me tanpa brand aktif → 200 (izin dicek hanya bila ada brand)", async () => {
-    const res = await call(meRoute.PATCH, {
-      method: "PATCH",
-      url: "/api/auth/me",
-      token: tokenFor(adminId, null),
-      json: { phoneNumber: "08123" },
-    });
-    assert.equal(res.status, 200);
+    const before = await basePrisma().user.findUniqueOrThrow({ where: { id: adminId } });
+    try {
+      const res = await call(meRoute.PATCH, {
+        method: "PATCH",
+        url: "/api/auth/me",
+        token: tokenFor(adminId, null),
+        json: { phoneNumber: "08123" },
+      });
+      assert.equal(res.status, 200);
+    } finally {
+      await basePrisma().user.update({ where: { id: adminId }, data: { phoneNumber: before.phoneNumber } });
+    }
   });
 
   it("PATCH /api/auth/me dengan brand aktif dan role tanpa auth.update-profile → 403", async () => {
@@ -204,16 +215,24 @@ describe("auth brand-aware + guard permission", () => {
   });
 
   it("PATCH /api/auth/me mengabaikan field di luar profil (isPlatformAdmin)", async () => {
-    const res = await call(meRoute.PATCH, {
-      method: "PATCH",
-      url: "/api/auth/me",
-      token: adminToken,
-      json: { fullname: "Admin Satu", isPlatformAdmin: true },
-    });
-    assert.equal(res.status, 200);
-    const u = await basePrisma().user.findUniqueOrThrow({ where: { id: adminId } });
-    assert.equal(u.isPlatformAdmin, false);
-    assert.equal(u.fullname, "Admin Satu");
+    const before = await basePrisma().user.findUniqueOrThrow({ where: { id: adminId } });
+    try {
+      const res = await call(meRoute.PATCH, {
+        method: "PATCH",
+        url: "/api/auth/me",
+        token: adminToken,
+        json: { fullname: "Admin Satu", isPlatformAdmin: true },
+      });
+      assert.equal(res.status, 200);
+      const u = await basePrisma().user.findUniqueOrThrow({ where: { id: adminId } });
+      assert.equal(u.isPlatformAdmin, false);
+      assert.equal(u.fullname, "Admin Satu");
+    } finally {
+      await basePrisma().user.update({
+        where: { id: adminId },
+        data: { fullname: before.fullname, isPlatformAdmin: before.isPlatformAdmin },
+      });
+    }
   });
 
   it("guard, schema, dan handler berjalan di dalam konteks { userId, brandId }", async () => {
@@ -257,8 +276,81 @@ describe("auth brand-aware + guard permission", () => {
     assert.equal(res.status, 401);
   });
 
+  it("brand isActive = false: tidak ada di login, switch-brand 403, token ber-brand itu 403", async () => {
+    const base = basePrisma();
+    const email = "inactive-brand-fixture@albana.com";
+    const password = "fixture-password-123";
+    const inactive = await base.brand.create({ data: { name: "Brand Nonaktif", slug: "brand-nonaktif-auth", isActive: false } });
+    const user = await base.user.create({ data: { email, fullname: "Fixture", password: await bcrypt.hash(password, 10) } });
+    try {
+      const defaultAdmin = await base.role.findUniqueOrThrow({
+        where: { brandId_name: { brandId: defaultBrandId, name: "Admin" } },
+      });
+      const inactiveRole = await base.role.create({
+        data: {
+          brandId: inactive.id,
+          name: "Admin",
+          rolePermissions: { create: { permission: { connect: { code: "order.read" } } } },
+        },
+      });
+      await base.userBrandRole.createMany({
+        data: [
+          { userId: user.id, brandId: defaultBrandId, roleId: defaultAdmin.id },
+          { userId: user.id, brandId: inactive.id, roleId: inactiveRole.id },
+        ],
+      });
+
+      const login = await call(loginRoute.POST, { url: "/api/auth/login", json: { email, password } });
+      assert.equal(login.status, 200);
+      const ids = login.body.responseObject.brands.map((b: { id: string }) => b.id);
+      assert.deepEqual(ids, [defaultBrandId]);
+
+      const sw = await call(switchBrandRoute.POST, {
+        url: "/api/auth/switch-brand",
+        token: login.body.responseObject.token,
+        json: { brandId: inactive.id },
+      });
+      assert.equal(sw.status, 403);
+
+      const res = await call(ordersRoute.GET, { url: "/api/orders", token: tokenFor(user.id, inactive.id) });
+      assert.equal(res.status, 403);
+      assert.equal(res.body.message, "Brand aktif belum dipilih");
+    } finally {
+      await base.user.delete({ where: { id: user.id } });
+      await base.role.deleteMany({ where: { brandId: inactive.id } });
+      await base.brand.delete({ where: { id: inactive.id } });
+    }
+  });
+
+  it("keanggotaan dicabut setelah token terbit → request berikutnya 403", async () => {
+    const base = basePrisma();
+    const email = "revoked-fixture@albana.com";
+    const password = "fixture-password-123";
+    const role = await base.role.findUniqueOrThrow({ where: { brandId_name: { brandId: defaultBrandId, name: "Admin" } } });
+    const user = await base.user.create({
+      data: {
+        email,
+        fullname: "Fixture",
+        password: await bcrypt.hash(password, 10),
+        userBrandRoles: { create: { brandId: defaultBrandId, roleId: role.id } },
+      },
+    });
+    try {
+      const token = await loginAs(email, password);
+      assert.equal((await call(ordersRoute.GET, { url: "/api/orders", token })).status, 200);
+
+      await base.userBrandRole.deleteMany({ where: { userId: user.id } });
+
+      const res = await call(ordersRoute.GET, { url: "/api/orders", token });
+      assert.equal(res.status, 403);
+      assert.equal(res.body.message, "Brand aktif belum dipilih");
+    } finally {
+      await base.user.delete({ where: { id: user.id } });
+    }
+  });
+
   it("POST /api/auth/register → 404 (endpoint dihapus)", async () => {
-    assert.equal(existsSync("app/api/auth/register/route.ts"), false);
+    assert.equal(existsSync(`${REPO_ROOT}app/api/auth/register/route.ts`), false);
     const res = await call(catchAll.POST, { url: "/api/auth/register", json: { email: "a@b.c" } });
     assert.equal(res.status, 404);
   });

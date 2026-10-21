@@ -128,6 +128,7 @@ model RolePermission {
   permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
 
   @@id([roleId, permissionId])
+  @@index([permissionId])
   @@map("role_permissions")
 }
 
@@ -184,6 +185,7 @@ model Product {
   @@index([categoryId, name, isPublish])
   @@index([type, isPublish])
   @@index([createdAt, updatedAt])
+  @@index([brandId, createdAt])
   @@map("products")
 }
 
@@ -273,6 +275,9 @@ model Customer {
   @@index([province, city, district, village])
   @@index([destinationId])
   @@index([createdAt, updatedAt])
+  @@index([brandId, createdAt])
+  @@index([brandId, name])
+  @@index([name(ops: raw("gin_trgm_ops")), email(ops: raw("gin_trgm_ops")), phoneNumber(ops: raw("gin_trgm_ops")), address(ops: raw("gin_trgm_ops"))], type: Gin)
   @@map("customers")
 }
 
@@ -307,6 +312,8 @@ model Order {
   @@index([id, ordererCustomerId, deliveryTargetCustomerId, orderDate])
   @@index([id, salesChannelId, orderDate])
   @@index([id, createdAt, updatedAt])
+  @@index([brandId, orderDate])
+  @@index([brandId, createdAt])
   @@map("orders")
 }
 
@@ -463,6 +470,7 @@ model Expense {
 
   @@index([brandId])
   @@index([personResponsible])
+  @@index([brandId, createdAt])
   @@map("expenses")
 }
 

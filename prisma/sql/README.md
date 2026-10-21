@@ -41,3 +41,8 @@ Diff yang diharapkan hanya `ALTER COLUMN "brand_id" DROP DEFAULT` untuk 8 tabel 
 `008`, lihat komentar di file tersebut) dan `DROP TABLE "sql_migrations"` (tabel milik runner). Test
 `tests/migrate/multi-brand.test.ts` memeriksa hal ini.
 
+## Extension yang dibutuhkan
+
+- `pg_trgm` — dibuat oleh `010_brand_query_indexes.sql` (`CREATE EXTENSION IF NOT EXISTS pg_trgm`) untuk index GIN
+  trigram pencarian customer (`ILIKE`). Extension ini *trusted* sejak PostgreSQL 13, cukup hak `CREATE` pada
+  database; pada versi lebih lama perlu superuser/DBA membuatnya terlebih dahulu.

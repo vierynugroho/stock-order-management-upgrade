@@ -1,5 +1,5 @@
-// Test migrasi multi-brand (006–009): skema akhir = schema.prisma, backfill brand default dari data lama,
-// idempoten bila dijalankan ulang, FK brand_id RESTRICT, dan katalog permission identik dengan
+// Test migrasi multi-brand (006–010): skema akhir = schema.prisma, backfill brand default dari data lama,
+// idempoten bila dijalankan ulang, FK brand_id RESTRICT, index query per brand, dan katalog permission identik dengan
 // server/rbac/catalog.ts.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -63,8 +63,8 @@ async function migrateLegacyOnly(c: pg.Client) {
   }
 }
 
-describe("migrasi multi-brand 006–009", () => {
-  it("fresh: 001–009 menghasilkan skema = schema.prisma (selain DEFAULT transisi brand_id)", async () => {
+describe("migrasi multi-brand 006–010", () => {
+  it("fresh: 001–010 menghasilkan skema = schema.prisma (selain DEFAULT transisi brand_id)", async () => {
     await migrateTestDb();
     // sql_migrations adalah tabel milik runner, bukan bagian schema.prisma.
     await withClient((c) => c.query("DROP TABLE sql_migrations"));
@@ -114,6 +114,29 @@ describe("migrasi multi-brand 006–009", () => {
     });
   });
 
+  it("010: index query per brand ada (termasuk trigram GIN customers)", async () => {
+    await migrateTestDb();
+    await withClient(async (c) => {
+      const { rows } = await c.query("SELECT indexname, indexdef FROM pg_indexes WHERE schemaname = 'public'");
+      const defs = new Map(rows.map((r) => [r.indexname as string, r.indexdef as string]));
+      for (const name of [
+        "orders_brand_id_order_date_idx",
+        "orders_brand_id_created_at_idx",
+        "customers_brand_id_created_at_idx",
+        "customers_brand_id_name_idx",
+        "customers_name_email_phone_number_address_idx",
+        "products_brand_id_created_at_idx",
+        "expenses_brand_id_created_at_idx",
+        "role_permissions_permission_id_idx",
+      ]) {
+        assert.ok(defs.has(name), name);
+      }
+      assert.match(defs.get("customers_name_email_phone_number_address_idx") ?? "", /USING gin .*gin_trgm_ops/);
+      // Dijalankan ulang tanpa error (IF NOT EXISTS).
+      await c.query(sqlFile("010_brand_query_indexes.sql"));
+    });
+  });
+
   it("katalog: kode permission di DB = PERMISSIONS", async () => {
     await migrateTestDb();
     await withClient(async (c) => {
@@ -153,6 +176,7 @@ describe("migrasi multi-brand 006–009", () => {
         "007_default_brand_backfill.sql",
         "008_brand_id_not_null.sql",
         "009_brand_fk_restrict.sql",
+        "010_brand_query_indexes.sql",
       ]);
 
       const brand = await defaultBrand(c);

@@ -71,7 +71,9 @@ describe("API platform brand", () => {
     assert.equal(res.status, 200);
     const list = res.body.responseObject as { slug: string; memberCount: number; isActive: boolean }[];
     assert.equal(list.find((b) => b.slug === "brand-c")?.memberCount, 0);
-    assert.equal(list.find((b) => b.slug === "albana-clodi")?.memberCount, 11);
+    const expected = await basePrisma().userBrandRole.count({ where: { brand: { slug: "albana-clodi" } } });
+    assert.ok(expected > 0);
+    assert.equal(list.find((b) => b.slug === "albana-clodi")?.memberCount, expected);
   });
 
   it("brand-c: tambah Owner baru → login berisi brand-c sebagai Owner dan bisa POST /api/categories", async () => {
@@ -121,6 +123,31 @@ describe("API platform brand", () => {
     });
     assert.equal(res.status, 201);
     assert.equal((await basePrisma().user.findUniqueOrThrow({ where: { email: "evil@test.local" } })).isPlatformAdmin, false);
+  });
+
+  it("tambah Owner ke brand isActive = false → 201 (platform admin menyiapkan brand sebelum diaktifkan)", async () => {
+    const created = await createBrand(superToken, { name: "Brand Nonaktif", slug: "brand-nonaktif" });
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    const id = created.body.responseObject.id as string;
+    await basePrisma().brand.update({ where: { id }, data: { isActive: false } });
+
+    const res = await addOwner(id, superToken, { email: "owner-nonaktif@test.local", fullname: "Owner N", password: "password-1" });
+    assert.equal(res.status, 201, JSON.stringify(res.body));
+    assert.equal(res.body.responseObject.role.name, "Owner");
+    assert.equal(await basePrisma().userBrandRole.count({ where: { brandId: id } }), 1);
+  });
+
+  it("P2002 selain slug saat membuat brand → 500, bukan 'slug sudah dipakai'", async () => {
+    // Index unik sementara pada brands.name memaksa pelanggaran unik di kolom selain slug.
+    await withClient((c) => c.query(`CREATE UNIQUE INDEX tmp_brands_name_key ON brands (name)`));
+    try {
+      const res = await createBrand(superToken, { name: "Brand C", slug: "brand-c-lain" });
+      assert.equal(res.status, 500, JSON.stringify(res.body));
+      assert.notEqual(res.body.message, "Slug brand sudah digunakan");
+    } finally {
+      await withClient((c) => c.query(`DROP INDEX tmp_brands_name_key`));
+    }
+    assert.equal(await basePrisma().brand.count({ where: { slug: "brand-c-lain" } }), 0);
   });
 
   it("kegagalan saat membuat role → transaksi rollback, tidak ada brand yatim", async () => {

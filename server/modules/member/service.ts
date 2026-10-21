@@ -104,7 +104,7 @@ class MemberService {
 		const denied = await checkAssignable(actor, role);
 		if (denied) return denied;
 
-		return this.attach(actor.brandId, role.id, input);
+		return this.attachWithVerifiedRole(actor.brandId, role.id, input);
 	}
 
 	/**
@@ -113,7 +113,7 @@ class MemberService {
 	 * pelaku berhak memberikan role itu (lihat `add` dan `platformService.addOwner`). Jangan dipanggil langsung dari
 	 * request / route handler.
 	 */
-	public async attach(brandId: string, roleId: string, input: NewMemberFields) {
+	public async attachWithVerifiedRole(brandId: string, roleId: string, input: NewMemberFields) {
 		const db = basePrisma();
 		const existing = await db.user.findUnique({ where: { email: input.email }, select: { id: true } });
 

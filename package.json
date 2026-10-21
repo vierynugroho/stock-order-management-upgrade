@@ -9,8 +9,10 @@
     "lint": "eslint",
     "postinstall": "prisma generate",
     "db:generate": "prisma generate",
-    "db:migrate": "prisma migrate dev",
-    "db:deploy": "prisma migrate deploy",
+    "db:migrate": "tsx scripts/migrate.mts",
+    "db:migrate:status": "tsx scripts/migrate.mts --status",
+    "db:diff": "prisma migrate diff --from-url \"$DATABASE_POOL_URL\" --to-schema-datamodel prisma/schema.prisma --script",
+    "test": "node --import tsx --test \"tests/**/*.test.ts\"",
     "db:seed": "tsx prisma/seeders/main.ts"
   },
   "dependencies": {
@@ -44,6 +46,7 @@
     "next": "^16.1.6",
     "next-themes": "^0.4.6",
     "object-path": "^0.11.8",
+    "pg": "^8.23.1",
     "postcss": "^8.5.6",
     "react": "19.2.1",
     "react-barcode": "^1.6.1",
@@ -64,6 +67,7 @@
     "@types/lodash.chunk": "^4.2.9",
     "@types/node": "^20.19.27",
     "@types/object-path": "^0.11.4",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "baseline-browser-mapping": "^2.10.0",

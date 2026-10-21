@@ -1,28 +1,37 @@
 -- DropIndex
+-- allow-drop: histori migrasi Prisma lama (indeks diganti)
 DROP INDEX "customers_category_idx";
 
 -- DropIndex
+-- allow-drop: histori migrasi Prisma lama (indeks diganti)
 DROP INDEX "customers_email_idx";
 
 -- DropIndex
+-- allow-drop: histori migrasi Prisma lama (indeks diganti)
 DROP INDEX "customers_phone_number_idx";
 
 -- DropIndex
+-- allow-drop: histori migrasi Prisma lama (indeks diganti)
 DROP INDEX "customers_status_idx";
 
 -- DropIndex
+-- allow-drop: histori migrasi Prisma lama (indeks diganti)
 DROP INDEX "product_variant_product_id_idx";
 
 -- DropIndex
+-- allow-drop: histori migrasi Prisma lama (indeks diganti)
 DROP INDEX "product_variant_sku_idx";
 
 -- DropIndex
+-- allow-drop: histori migrasi Prisma lama (indeks diganti)
 DROP INDEX "products_category_id_idx";
 
 -- DropIndex
+-- allow-drop: histori migrasi Prisma lama (indeks diganti)
 DROP INDEX "products_is_publish_idx";
 
 -- DropIndex
+-- allow-drop: histori migrasi Prisma lama (indeks diganti)
 DROP INDEX "products_name_idx";
 
 -- CreateIndex

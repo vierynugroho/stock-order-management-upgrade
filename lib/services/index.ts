@@ -14,3 +14,6 @@ export * from "./auth.service";
 export * from "./shipping.service";
 export * from "./shop.service";
 export * from "./region.service";
+export * from "./role.service";
+export * from "./member.service";
+export * from "./platform.service";

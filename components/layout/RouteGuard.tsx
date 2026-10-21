@@ -19,16 +19,21 @@ export function RouteGuard({ children }: { children: React.ReactNode }) {
   const { refetch } = useCurrentUser();
   const { activeBrand, canAccess, isLoading, isError } = usePermissions();
   const needsBrandSelection = !isLoading && !isError && !activeBrand;
+  const rule = getRouteRule(pathname);
+  const allowed = canAccess(rule);
+  // Halaman platform tidak ditawarkan ke non platform admin sama sekali: alihkan ke /dashboard.
+  const redirectToDashboard = !isLoading && !isError && !needsBrandSelection && !allowed && Boolean(rule?.platformAdmin);
 
   useEffect(() => {
     if (needsBrandSelection) router.replace("/select-brand");
-  }, [needsBrandSelection, router]);
+    else if (redirectToDashboard) router.replace("/dashboard");
+  }, [needsBrandSelection, redirectToDashboard, router]);
 
-  if (isLoading || needsBrandSelection) return <LoadingState />;
+  if (isLoading || needsBrandSelection || redirectToDashboard) return <LoadingState />;
   if (isError) {
     return <ErrorState message="Gagal memuat data akun Anda" onRetry={() => refetch()} />;
   }
-  if (!canAccess(getRouteRule(pathname))) return <AccessDenied />;
+  if (!allowed) return <AccessDenied />;
 
   return <>{children}</>;
 }

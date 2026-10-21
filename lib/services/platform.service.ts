@@ -1,0 +1,20 @@
+// lib/services/platform.service.ts
+import api from "@/lib/api";
+import type { ApiMember, ApiPlatformBrand, ApiResponse, CreateBrandPayload, NewMemberPayload } from "@/types/api";
+
+export async function fetchPlatformBrands(): Promise<ApiPlatformBrand[]> {
+    const res = await api.get<ApiResponse<ApiPlatformBrand[]>>("/platform/brands");
+    return res.data?.responseObject ?? [];
+}
+
+/** Buat brand + role bawaan (Owner/Admin/Staff). */
+export async function createPlatformBrand(payload: CreateBrandPayload): Promise<ApiPlatformBrand> {
+    const res = await api.post<ApiResponse<ApiPlatformBrand>>("/platform/brands", payload);
+    return res.data.responseObject;
+}
+
+/** Tambah Owner ke brand `brandId` (role selalu Owner). */
+export async function addPlatformBrandOwner(brandId: string, payload: NewMemberPayload): Promise<ApiMember> {
+    const res = await api.post<ApiResponse<ApiMember>>(`/platform/brands/${brandId}/members`, payload);
+    return res.data.responseObject;
+}

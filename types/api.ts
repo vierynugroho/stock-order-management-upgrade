@@ -860,3 +860,64 @@ export interface UpdateProfileResponse {
     statusCode: number;
 }
 
+
+// ============================================================
+// Role, anggota brand & brand platform (multi-brand RBAC)
+// ============================================================
+/** Satu kelompok katalog permission (`GET /permissions`). */
+export interface PermissionGroup {
+    resource: string;
+    permissions: { code: string; action: string; description: string }[];
+}
+
+/** Role di brand aktif (`GET /roles`). */
+export interface ApiRole {
+    id: string;
+    name: string;
+    isDefault: boolean;
+    isOwner: boolean;
+    memberCount: number;
+    permissionCodes: string[];
+}
+
+export interface RolePayload {
+    name: string;
+    permissionCodes: string[];
+}
+
+/** Anggota brand aktif (`GET /members`). */
+export interface ApiMember {
+    userId: string;
+    fullname: string | null;
+    email: string | null;
+    phoneNumber: string | null;
+    role: { id: string; name: string };
+}
+
+/** Tambah anggota: `fullname` & `password` hanya dipakai bila email belum terdaftar. */
+export interface NewMemberPayload {
+    email: string;
+    fullname?: string;
+    password?: string;
+}
+
+export interface AddMemberPayload extends NewMemberPayload {
+    roleId: string;
+}
+
+/** Brand di level platform (`GET /platform/brands`). */
+export interface ApiPlatformBrand {
+    id: string;
+    name: string;
+    slug: string;
+    isActive: boolean;
+    memberCount: number;
+}
+
+export interface CreateBrandPayload {
+    name: string;
+    slug: string;
+    email?: string;
+    phoneNumber?: string;
+    address?: string;
+}

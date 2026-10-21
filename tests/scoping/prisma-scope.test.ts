@@ -1,7 +1,7 @@
 // Test scoping Prisma per brand: di dalam konteks, query otomatis dibatasi ke brand aktif;
 // di luar konteks client berperilaku seperti Prisma biasa.
 import assert from "node:assert/strict";
-import { after, before, describe, it } from "node:test";
+import { after, before, beforeEach, describe, it } from "node:test";
 import { migrateTestDb, TEST_DB_URL } from "../helpers/db";
 
 process.env.DATABASE_POOL_URL = TEST_DB_URL;
@@ -15,9 +15,13 @@ let defaultBrandId: string;
 let brandB: string;
 let defaultCustomerId: string;
 let defaultVariantId: string;
+let brandBCustomerId: string;
+let brandBVariantId: string;
 
 // Catatan: callback asBrand sengaja mengembalikan PrismaPromise mentah (lazy) — runWithContext harus
 // tetap menjalankannya di dalam konteks.
+// Setiap test mandiri: data brand B dikosongkan lalu fixture-nya (customer, product + variant) dibuat ulang di
+// beforeEach, sehingga urutan test / --test-only tidak mengubah hasil.
 describe("prisma brand scoping", () => {
   before(async () => {
     await migrateTestDb();
@@ -32,6 +36,20 @@ describe("prisma brand scoping", () => {
     defaultVariantId = (
       await base.productVariant.findFirstOrThrow({ where: { product: { brandId: defaultBrandId } } })
     ).id;
+  });
+
+  beforeEach(async () => {
+    const base = db.basePrisma();
+    await base.expense.deleteMany({ where: { brandId: brandB } });
+    await base.product.deleteMany({ where: { brandId: brandB } }); // variant & price ikut terhapus (cascade)
+    await base.category.deleteMany({ where: { brandId: brandB } });
+    await base.customer.deleteMany({ where: { brandId: brandB } });
+    brandBCustomerId = (await base.customer.create({ data: { name: "fixture-b", brandId: brandB } })).id;
+    const product = await base.product.create({
+      data: { name: "fixture-b", brandId: brandB, productVariants: { create: [{ sku: "FIX-B-1" }] } },
+      include: { productVariants: true },
+    });
+    brandBVariantId = product.productVariants[0].id;
   });
 
   after(async () => {
@@ -126,6 +144,26 @@ describe("prisma brand scoping", () => {
       db.prismaClient().productVariant.findUnique({ where: { id: defaultVariantId } }),
     );
     assert.equal(own?.id, defaultVariantId);
+    const ownB = await asBrand(brandB, () =>
+      db.prismaClient().productVariant.findUnique({ where: { id: brandBVariantId } }),
+    );
+    assert.equal(ownB?.id, brandBVariantId);
+  });
+
+  it("where.brandId brand lain melempar error; brand aktif atau bentuk filter lain tetap jalan", async () => {
+    await assert.rejects(
+      asBrand(brandB, () => db.prismaClient().customer.findMany({ where: { brandId: defaultBrandId } })),
+      { message: "brandId pada where tidak sama dengan brand aktif" },
+    );
+    const same = await asBrand(brandB, () => db.prismaClient().customer.findMany({ where: { brandId: brandB } }));
+    assert.deepEqual(
+      same.map((r) => r.id),
+      [brandBCustomerId],
+    );
+    const other = await asBrand(brandB, () =>
+      db.prismaClient().customer.findMany({ where: { brandId: { in: [defaultBrandId, brandB] } } }),
+    );
+    assert.ok(other.length > 0 && other.every((r) => r.brandId === brandB));
   });
 
   it("filter relasi milik pemanggil pada model turunan tetap dipertahankan", async () => {

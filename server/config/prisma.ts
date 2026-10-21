@@ -81,6 +81,11 @@ function scopeArgs(model: string, operation: string, args: Data, brandId: string
 
 	if (WHERE_OPERATIONS.has(operation) && (isBrandModel || childScope)) {
 		const where = next.where as Data | undefined;
+		// brandId string milik pemanggil yang berbeda = kemungkinan bug/akses lintas brand: gagal keras, jangan
+		// ditimpa diam-diam. Bentuk filter lain (mis. { in: [...] }) tetap ditimpa brand aktif.
+		if (isBrandModel && typeof where?.brandId === "string" && where.brandId !== brandId) {
+			throw new Error("brandId pada where tidak sama dengan brand aktif");
+		}
 		next.where = isBrandModel ? { ...where, brandId } : appendAnd(where, childScope(brandId));
 	}
 

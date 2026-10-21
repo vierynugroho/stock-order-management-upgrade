@@ -25,31 +25,29 @@ const users = [
 ];
 
 export async function UserSeeder(prisma: PrismaClient) {
-	{
-		console.log("Seeding users...");
+	console.log("Seeding users...");
 
-		for (const user of users) {
-			const hashedPassword = await bcrypt.hash(user.password, 10);
+	for (const user of users) {
+		const hashedPassword = await bcrypt.hash(user.password, 10);
 
-			await prisma.user.upsert({
-				where: { email: user.email },
-				update: {
-					fullname: user.fullname,
-					role: user.role,
-					phoneNumber: user.phoneNumber,
-					isPlatformAdmin: user.isPlatformAdmin,
-				},
-				create: {
-					email: user.email,
-					password: hashedPassword,
-					fullname: user.fullname,
-					role: user.role,
-					phoneNumber: user.phoneNumber,
-					isPlatformAdmin: user.isPlatformAdmin,
-				},
-			});
-		}
-
-		console.log("User seeding completed successfully");
+		await prisma.user.upsert({
+			where: { email: user.email },
+			update: {
+				fullname: user.fullname,
+				role: user.role,
+				phoneNumber: user.phoneNumber,
+				isPlatformAdmin: user.isPlatformAdmin,
+			},
+			create: {
+				email: user.email,
+				password: hashedPassword,
+				fullname: user.fullname,
+				role: user.role,
+				phoneNumber: user.phoneNumber,
+				isPlatformAdmin: user.isPlatformAdmin,
+			},
+		});
 	}
+
+	console.log("User seeding completed successfully");
 }

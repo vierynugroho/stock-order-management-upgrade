@@ -1,6 +1,6 @@
 // Test seeder default: idempoten, multi-brand aware, dan melempar error saat gagal.
 import assert from "node:assert/strict";
-import { after, before, describe, it } from "node:test";
+import { before, describe, it } from "node:test";
 import { migrateTestDb, TEST_DB_URL, withClient } from "../helpers/db";
 
 process.env.DATABASE_POOL_URL = TEST_DB_URL;
@@ -11,10 +11,6 @@ const count = (sql: string, params: unknown[] = []) =>
 describe("runSeed", () => {
   before(async () => {
     await migrateTestDb();
-  });
-
-  after(async () => {
-    process.exitCode = process.exitCode ?? 0;
   });
 
   it("dua kali berturut-turut tanpa error, hasil identik", async () => {
@@ -65,6 +61,43 @@ describe("runSeed", () => {
       );
     }
     assert.ok((await count(`SELECT count(*) n FROM products`)) > 0);
+  });
+
+  it("seed ulang tidak menimpa tautan role yang sudah diubah", async () => {
+    const { runSeed } = await import("../../prisma/seeders/main");
+    const roleOf = (email: string) =>
+      withClient(async (c) =>
+        (
+          await c.query(
+            `SELECT r.name FROM users u JOIN user_brand_roles ubr ON ubr.user_id = u.id
+             JOIN roles r ON r.id = ubr.role_id WHERE u.email = $1`,
+            [email],
+          )
+        ).rows.map((r) => r.name),
+      );
+    await withClient((c) =>
+      c.query(
+        `UPDATE user_brand_roles SET role_id = (SELECT id FROM roles WHERE name = 'Staff' AND brand_id = user_brand_roles.brand_id)
+         WHERE user_id = (SELECT id FROM users WHERE email = 'admin3@albana.com')`,
+      ),
+    );
+    assert.deepEqual(await roleOf("admin3@albana.com"), ["Staff"]);
+    await runSeed();
+    assert.deepEqual(await roleOf("admin3@albana.com"), ["Staff"]);
+  });
+
+  it("user dengan role NULL tidak ditautkan ke brand", async () => {
+    const { runSeed } = await import("../../prisma/seeders/main");
+    await withClient((c) =>
+      c.query(`INSERT INTO users (id, email, role) VALUES (gen_random_uuid(), 'tanpa-role@albana.com', NULL)`),
+    );
+    await runSeed();
+    assert.equal(
+      await count(
+        `SELECT count(*) n FROM user_brand_roles WHERE user_id = (SELECT id FROM users WHERE email = 'tanpa-role@albana.com')`,
+      ),
+      0,
+    );
   });
 
   it("melempar error bila gagal (tidak menelan)", async () => {

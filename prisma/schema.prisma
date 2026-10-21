@@ -148,9 +148,9 @@ model UserBrandRole {
 
 model Category {
   id        String    @id @default(uuid()) @db.Uuid
-  brandId   String?   @map("brand_id") @db.Uuid
+  brandId   String    @map("brand_id") @db.Uuid
   name      String?
-  brand     Brand?    @relation(fields: [brandId], references: [id])
+  brand     Brand     @relation(fields: [brandId], references: [id])
   products  Product[]
   createdAt DateTime  @default(now()) @map("created_at")
   updatedAt DateTime  @updatedAt @map("updated_at")
@@ -163,7 +163,7 @@ model Category {
 
 model Product {
   id          String        @id @default(uuid()) @db.Uuid
-  brandId     String?       @map("brand_id") @db.Uuid
+  brandId     String        @map("brand_id") @db.Uuid
   categoryId  String?       @map("category_id") @db.Uuid
   name        String?
   type        ProductTypes?
@@ -173,7 +173,7 @@ model Product {
   createdAt   DateTime      @default(now()) @map("created_at")
   updatedAt   DateTime      @updatedAt @map("updated_at")
 
-  brand           Brand?            @relation(fields: [brandId], references: [id])
+  brand           Brand             @relation(fields: [brandId], references: [id])
   category        Category?         @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   productVariants ProductVariant[]
   orderDetails    OrderDetail[]
@@ -246,7 +246,7 @@ model ProductVariant {
 
 model Customer {
   id            String              @id @default(uuid()) @db.Uuid
-  brandId       String?             @map("brand_id") @db.Uuid
+  brandId       String              @map("brand_id") @db.Uuid
   name          String?
   category      CustomerCategories?
   address       String?             @db.Text
@@ -263,7 +263,7 @@ model Customer {
   createdAt     DateTime            @default(now()) @map("created_at")
   updatedAt     DateTime            @updatedAt @map("updated_at")
 
-  brand                  Brand?  @relation(fields: [brandId], references: [id])
+  brand                  Brand   @relation(fields: [brandId], references: [id])
   ordersAsOrderer        Order[] @relation("OrdererCustomer")
   ordersAsDeliveryTarget Order[] @relation("DeliveryTargetCustomer")
 
@@ -278,7 +278,7 @@ model Customer {
 
 model Order {
   id                       String            @id @default(uuid()) @db.Uuid
-  brandId                  String?           @map("brand_id") @db.Uuid
+  brandId                  String            @map("brand_id") @db.Uuid
   ordererCustomerId        String?           @map("orderer_customer_id") @db.Uuid
   deliveryTargetCustomerId String?           @map("delivery_target_customer_id") @db.Uuid
   deliveryPlaceId          String?           @map("delivery_place_id") @db.Uuid
@@ -287,7 +287,7 @@ model Order {
   note                     String?           @db.Text
   createdAt                DateTime          @default(now()) @map("created_at")
   updatedAt                DateTime          @updatedAt @map("updated_at")
-  brand                    Brand?            @relation(fields: [brandId], references: [id])
+  brand                    Brand             @relation(fields: [brandId], references: [id])
   SalesChannel             SalesChannel?     @relation(fields: [salesChannelId], references: [id])
   DeliveryPlace            DeliveryPlace?    @relation(fields: [deliveryPlaceId], references: [id])
   OrdererCustomer          Customer?         @relation("OrdererCustomer", fields: [ordererCustomerId], references: [id])
@@ -403,7 +403,7 @@ model ShippingService {
 
 model PaymentMethod {
   id            String   @id @default(uuid()) @db.Uuid
-  brandId       String?  @map("brand_id") @db.Uuid
+  brandId       String   @map("brand_id") @db.Uuid
   name          String?
   bankName      String?  @map("bank_name")
   bankBranch    String?  @map("bank_branch")
@@ -411,7 +411,7 @@ model PaymentMethod {
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
 
-  brand        Brand?        @relation(fields: [brandId], references: [id])
+  brand        Brand         @relation(fields: [brandId], references: [id])
   orderDetails OrderDetail[]
   Installment  Installment[]
 
@@ -424,7 +424,7 @@ model PaymentMethod {
 
 model DeliveryPlace {
   id            String   @id @default(uuid()) @db.Uuid
-  brandId       String?  @map("brand_id") @db.Uuid
+  brandId       String   @map("brand_id") @db.Uuid
   name          String?
   address       String?  @db.Text
   subdistrict   String?
@@ -434,7 +434,7 @@ model DeliveryPlace {
   description   String?
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
-  brand         Brand?   @relation(fields: [brandId], references: [id])
+  brand         Brand    @relation(fields: [brandId], references: [id])
   Order         Order[]
 
   @@index([brandId])
@@ -448,7 +448,7 @@ model DeliveryPlace {
 
 model Expense {
   id                String    @id @default(uuid()) @db.Uuid
-  brandId           String?   @map("brand_id") @db.Uuid
+  brandId           String    @map("brand_id") @db.Uuid
   itemName          String?   @map("item_name")
   itemPrice         Float?    @map("item_price")
   expenseDate       DateTime? @map("expense_date")
@@ -459,7 +459,7 @@ model Expense {
   createdAt         DateTime  @default(now()) @map("created_at")
   updatedAt         DateTime  @updatedAt @map("updated_at")
 
-  brand Brand? @relation(fields: [brandId], references: [id])
+  brand Brand @relation(fields: [brandId], references: [id])
 
   @@index([brandId])
   @@index([personResponsible])
@@ -484,12 +484,12 @@ model ShopSetting {
 
 model SalesChannel {
   id        String   @id @default(uuid()) @db.Uuid
-  brandId   String?  @map("brand_id") @db.Uuid
+  brandId   String   @map("brand_id") @db.Uuid
   name      String?
   isActive  Boolean? @map("is_active")
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
-  brand     Brand?   @relation(fields: [brandId], references: [id])
+  brand     Brand    @relation(fields: [brandId], references: [id])
   Order     Order[]
 
   @@index([brandId])

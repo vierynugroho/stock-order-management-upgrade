@@ -1,102 +1,9 @@
 import { PrismaClient, Roles } from "@prisma/client";
+import { DEFAULT_ROLES, OWNER_ROLE_NAME, PERMISSIONS } from "../../server/rbac/catalog";
 
 const prisma = new PrismaClient();
 
 const DEFAULT_BRAND_SLUG = "albana-clodi";
-
-const permissions = [
-	["auth.me", "auth", "me", "Melihat profil user yang sedang login"],
-	["auth.update-profile", "auth", "update-profile", "Mengubah profil user yang sedang login"],
-	["product.create", "product", "create", "Membuat produk"],
-	["product.read", "product", "read", "Melihat produk"],
-	["product.update", "product", "update", "Mengubah produk"],
-	["product.delete", "product", "delete", "Menghapus produk"],
-	["product.export", "product", "export", "Export produk"],
-	["product.import", "product", "import", "Import produk"],
-	["category.create", "category", "create", "Membuat kategori"],
-	["category.read", "category", "read", "Melihat kategori"],
-	["category.update", "category", "update", "Mengubah kategori"],
-	["category.delete", "category", "delete", "Menghapus kategori"],
-	["customer.create", "customer", "create", "Membuat customer"],
-	["customer.read", "customer", "read", "Melihat customer"],
-	["customer.update", "customer", "update", "Mengubah customer"],
-	["customer.delete", "customer", "delete", "Menghapus customer"],
-	["customer.export", "customer", "export", "Export customer"],
-	["customer.import", "customer", "import", "Import customer"],
-	["order.create", "order", "create", "Membuat order"],
-	["order.read", "order", "read", "Melihat order"],
-	["order.update", "order", "update", "Mengubah order"],
-	["order.delete", "order", "delete", "Menghapus order"],
-	["order.cancel", "order", "cancel", "Membatalkan order"],
-	["order.export", "order", "export", "Export order"],
-	["order.import", "order", "import", "Import order"],
-	["expense.create", "expense", "create", "Membuat expense"],
-	["expense.read", "expense", "read", "Melihat expense"],
-	["expense.update", "expense", "update", "Mengubah expense"],
-	["expense.delete", "expense", "delete", "Menghapus expense"],
-	["expense.export", "expense", "export", "Export expense"],
-	["expense.import", "expense", "import", "Import expense"],
-	["delivery-place.create", "delivery-place", "create", "Membuat tempat pengiriman"],
-	["delivery-place.read", "delivery-place", "read", "Melihat tempat pengiriman"],
-	["delivery-place.update", "delivery-place", "update", "Mengubah tempat pengiriman"],
-	["delivery-place.delete", "delivery-place", "delete", "Menghapus tempat pengiriman"],
-	["payment-method.create", "payment-method", "create", "Membuat metode pembayaran"],
-	["payment-method.read", "payment-method", "read", "Melihat metode pembayaran"],
-	["payment-method.update", "payment-method", "update", "Mengubah metode pembayaran"],
-	["payment-method.delete", "payment-method", "delete", "Menghapus metode pembayaran"],
-	["sales-channel.create", "sales-channel", "create", "Membuat channel penjualan"],
-	["sales-channel.read", "sales-channel", "read", "Melihat channel penjualan"],
-	["sales-channel.update", "sales-channel", "update", "Mengubah channel penjualan"],
-	["sales-channel.delete", "sales-channel", "delete", "Menghapus channel penjualan"],
-	["region.read", "region", "read", "Melihat data wilayah"],
-	["shipping-cost.calculate", "shipping-cost", "calculate", "Menghitung ongkos kirim"],
-	["receipt.view", "receipt", "view", "Melihat receipt"],
-	["shop.manage", "shop", "manage", "Mengelola profil brand/toko"],
-	["role.manage", "role", "manage", "Mengelola role dan permission"],
-	["user.invite", "user", "invite", "Menambahkan user ke brand"],
-	["report.expenses.view", "report.expenses", "view", "Melihat laporan expense"],
-	["report.orders.view", "report.orders", "view", "Melihat laporan order"],
-	["report.products.view", "report.products", "view", "Melihat laporan produk"],
-	["report.transactions.view", "report.transactions", "view", "Melihat laporan transaksi"],
-	[
-		"report.payments-transactions.view",
-		"report.payments-transactions",
-		"view",
-		"Melihat laporan transaksi pembayaran",
-	],
-	["report.products-sold.view", "report.products-sold", "view", "Melihat laporan produk terjual"],
-] as const;
-
-const adminExcludedPermissions = new Set([
-	"category.create",
-	"category.read",
-	"category.update",
-	"category.delete",
-	"role.manage",
-	"shop.manage",
-	"user.invite",
-	"report.orders.view",
-	"report.transactions.view",
-]);
-
-const staffPermissionCodes = new Set([
-	"auth.me",
-	"auth.update-profile",
-	"product.read",
-	"category.read",
-	"customer.create",
-	"customer.read",
-	"customer.update",
-	"order.create",
-	"order.read",
-	"order.update",
-	"delivery-place.read",
-	"payment-method.read",
-	"sales-channel.read",
-	"region.read",
-	"shipping-cost.calculate",
-	"receipt.view",
-]);
 
 async function ensureDefaultBrand() {
 	const shopSetting = await prisma.shopSetting.findFirst();
@@ -130,7 +37,7 @@ async function ensureDefaultBrand() {
 }
 
 async function seedPermissions() {
-	for (const [code, resource, action, description] of permissions) {
+	for (const { code, resource, action, description } of PERMISSIONS) {
 		await prisma.permission.upsert({
 			where: { code },
 			update: { resource, action, description },
@@ -182,18 +89,16 @@ async function syncRolePermissions(roleId: string, allowedCodes: Set<string>) {
 }
 
 async function seedRoles(brandId: string) {
-	const allPermissionCodes = new Set(permissions.map(([code]) => code));
-	const adminPermissionCodes = new Set([...allPermissionCodes].filter((code) => !adminExcludedPermissions.has(code)));
+	const allPermissionCodes = new Set<string>(PERMISSIONS.map(({ code }) => code));
+	const roleIds: Record<string, string> = {};
 
-	const ownerRole = await ensureRole(brandId, "Owner");
-	const adminRole = await ensureRole(brandId, "Admin");
-	const staffRole = await ensureRole(brandId, "Staff");
+	for (const { name, permissions } of DEFAULT_ROLES) {
+		const role = await ensureRole(brandId, name);
+		await syncRolePermissions(role.id, permissions === "ALL" ? allPermissionCodes : new Set<string>(permissions));
+		roleIds[name] = role.id;
+	}
 
-	await syncRolePermissions(ownerRole.id, allPermissionCodes);
-	await syncRolePermissions(adminRole.id, adminPermissionCodes);
-	await syncRolePermissions(staffRole.id, staffPermissionCodes);
-
-	return { ownerRole, adminRole };
+	return { ownerRole: { id: roleIds[OWNER_ROLE_NAME] }, adminRole: { id: roleIds.Admin } };
 }
 
 async function assignExistingUsersToDefaultBrand(brandId: string, ownerRoleId: string, adminRoleId: string) {

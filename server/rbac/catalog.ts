@@ -1,0 +1,116 @@
+// Katalog permission & template role default — satu sumber untuk seeder, service, dan test.
+// Kode di sini harus sama persis dengan isi prisma/sql/007_default_brand_backfill.sql (dicek oleh test).
+
+const p = <const C extends string, const R extends string, const A extends string>(
+	code: C,
+	resource: R,
+	action: A,
+	description: string,
+) => ({ code, resource, action, description });
+
+export const PERMISSIONS = [
+	p("auth.me", "auth", "me", "Melihat profil user yang sedang login"),
+	p("auth.update-profile", "auth", "update-profile", "Mengubah profil user yang sedang login"),
+	p("product.create", "product", "create", "Membuat produk"),
+	p("product.read", "product", "read", "Melihat produk"),
+	p("product.update", "product", "update", "Mengubah produk"),
+	p("product.delete", "product", "delete", "Menghapus produk"),
+	p("product.export", "product", "export", "Export produk"),
+	p("product.import", "product", "import", "Import produk"),
+	p("category.create", "category", "create", "Membuat kategori"),
+	p("category.read", "category", "read", "Melihat kategori"),
+	p("category.update", "category", "update", "Mengubah kategori"),
+	p("category.delete", "category", "delete", "Menghapus kategori"),
+	p("customer.create", "customer", "create", "Membuat customer"),
+	p("customer.read", "customer", "read", "Melihat customer"),
+	p("customer.update", "customer", "update", "Mengubah customer"),
+	p("customer.delete", "customer", "delete", "Menghapus customer"),
+	p("customer.export", "customer", "export", "Export customer"),
+	p("customer.import", "customer", "import", "Import customer"),
+	p("order.create", "order", "create", "Membuat order"),
+	p("order.read", "order", "read", "Melihat order"),
+	p("order.update", "order", "update", "Mengubah order"),
+	p("order.delete", "order", "delete", "Menghapus order"),
+	p("order.cancel", "order", "cancel", "Membatalkan order"),
+	p("order.export", "order", "export", "Export order"),
+	p("order.import", "order", "import", "Import order"),
+	p("expense.create", "expense", "create", "Membuat expense"),
+	p("expense.read", "expense", "read", "Melihat expense"),
+	p("expense.update", "expense", "update", "Mengubah expense"),
+	p("expense.delete", "expense", "delete", "Menghapus expense"),
+	p("expense.export", "expense", "export", "Export expense"),
+	p("expense.import", "expense", "import", "Import expense"),
+	p("delivery-place.create", "delivery-place", "create", "Membuat tempat pengiriman"),
+	p("delivery-place.read", "delivery-place", "read", "Melihat tempat pengiriman"),
+	p("delivery-place.update", "delivery-place", "update", "Mengubah tempat pengiriman"),
+	p("delivery-place.delete", "delivery-place", "delete", "Menghapus tempat pengiriman"),
+	p("payment-method.create", "payment-method", "create", "Membuat metode pembayaran"),
+	p("payment-method.read", "payment-method", "read", "Melihat metode pembayaran"),
+	p("payment-method.update", "payment-method", "update", "Mengubah metode pembayaran"),
+	p("payment-method.delete", "payment-method", "delete", "Menghapus metode pembayaran"),
+	p("sales-channel.create", "sales-channel", "create", "Membuat channel penjualan"),
+	p("sales-channel.read", "sales-channel", "read", "Melihat channel penjualan"),
+	p("sales-channel.update", "sales-channel", "update", "Mengubah channel penjualan"),
+	p("sales-channel.delete", "sales-channel", "delete", "Menghapus channel penjualan"),
+	p("region.read", "region", "read", "Melihat data wilayah"),
+	p("shipping-cost.calculate", "shipping-cost", "calculate", "Menghitung ongkos kirim"),
+	p("receipt.view", "receipt", "view", "Melihat receipt"),
+	p("shop.manage", "shop", "manage", "Mengelola profil brand/toko"),
+	p("role.manage", "role", "manage", "Mengelola role dan permission"),
+	p("user.invite", "user", "invite", "Menambahkan user ke brand"),
+	p("report.expenses.view", "report.expenses", "view", "Melihat laporan expense"),
+	p("report.orders.view", "report.orders", "view", "Melihat laporan order"),
+	p("report.products.view", "report.products", "view", "Melihat laporan produk"),
+	p("report.transactions.view", "report.transactions", "view", "Melihat laporan transaksi"),
+	p(
+		"report.payments-transactions.view",
+		"report.payments-transactions",
+		"view",
+		"Melihat laporan transaksi pembayaran",
+	),
+	p("report.products-sold.view", "report.products-sold", "view", "Melihat laporan produk terjual"),
+] as const satisfies readonly { code: string; resource: string; action: string; description: string }[];
+
+export type PermissionCode = (typeof PERMISSIONS)[number]["code"];
+
+export const OWNER_ROLE_NAME = "Owner";
+
+/** Permission yang TIDAK dimiliki role Admin bawaan. */
+const ADMIN_EXCLUDED: readonly PermissionCode[] = [
+	"category.create",
+	"category.read",
+	"category.update",
+	"category.delete",
+	"role.manage",
+	"shop.manage",
+	"user.invite",
+	"report.orders.view",
+	"report.transactions.view",
+];
+
+const STAFF_PERMISSIONS: PermissionCode[] = [
+	"auth.me",
+	"auth.update-profile",
+	"product.read",
+	"category.read",
+	"customer.create",
+	"customer.read",
+	"customer.update",
+	"order.create",
+	"order.read",
+	"order.update",
+	"delivery-place.read",
+	"payment-method.read",
+	"sales-channel.read",
+	"region.read",
+	"shipping-cost.calculate",
+	"receipt.view",
+];
+
+export type DefaultRole = { name: "Owner" | "Admin" | "Staff"; permissions: "ALL" | PermissionCode[] };
+
+export const DEFAULT_ROLES: DefaultRole[] = [
+	{ name: OWNER_ROLE_NAME, permissions: "ALL" },
+	{ name: "Admin", permissions: PERMISSIONS.map((x) => x.code).filter((code) => !ADMIN_EXCLUDED.includes(code)) },
+	{ name: "Staff", permissions: STAFF_PERMISSIONS },
+];

@@ -12,7 +12,7 @@
     "db:migrate": "tsx scripts/migrate.mts",
     "db:migrate:status": "tsx scripts/migrate.mts --status",
     "db:diff": "prisma migrate diff --from-url \"$DATABASE_POOL_URL\" --to-schema-datamodel prisma/schema.prisma --script",
-    "test": "node --import tsx --test \"tests/**/*.test.ts\"",
+    "test": "node --import tsx --test --test-concurrency=1 \"tests/**/*.test.ts\"",
     "db:seed": "tsx prisma/seeders/main.ts"
   },
   "dependencies": {

@@ -1,5 +1,6 @@
-// Test migrasi multi-brand (006–008): skema akhir = schema.prisma, backfill brand default dari data lama,
-// idempoten bila dijalankan ulang, dan katalog permission identik dengan server/rbac/catalog.ts.
+// Test migrasi multi-brand (006–009): skema akhir = schema.prisma, backfill brand default dari data lama,
+// idempoten bila dijalankan ulang, FK brand_id RESTRICT, dan katalog permission identik dengan
+// server/rbac/catalog.ts.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -42,6 +43,8 @@ function schemaDiffStatements() {
     .sort();
 }
 
+const sqlFile = (name: string) => readFileSync(join("prisma/sql", name), "utf8");
+
 const count = (c: pg.Client, table: string) =>
   c.query(`SELECT count(*)::int AS n FROM ${table}`).then((r) => r.rows[0].n as number);
 
@@ -60,8 +63,8 @@ async function migrateLegacyOnly(c: pg.Client) {
   }
 }
 
-describe("migrasi multi-brand 006–008", () => {
-  it("fresh: 001–008 menghasilkan skema = schema.prisma (selain DEFAULT transisi brand_id)", async () => {
+describe("migrasi multi-brand 006–009", () => {
+  it("fresh: 001–009 menghasilkan skema = schema.prisma (selain DEFAULT transisi brand_id)", async () => {
     await migrateTestDb();
     // sql_migrations adalah tabel milik runner, bukan bagian schema.prisma.
     await withClient((c) => c.query("DROP TABLE sql_migrations"));
@@ -73,13 +76,41 @@ describe("migrasi multi-brand 006–008", () => {
     await withClient(async (c) => {
       const before = { roles: await count(c, "roles"), permissions: await count(c, "permissions"), rp: await count(c, "role_permissions") };
       for (const name of ["006_multi_brand_rbac.sql", "007_default_brand_backfill.sql", "008_brand_id_not_null.sql"]) {
-        await c.query(readFileSync(join("prisma/sql", name), "utf8"));
+        await c.query(sqlFile(name));
       }
       assert.deepEqual(
         { roles: await count(c, "roles"), permissions: await count(c, "permissions"), rp: await count(c, "role_permissions") },
         before,
       );
       assert.equal(await count(c, "brands"), 1);
+    });
+  });
+
+  it("009: FK brand_id SET NULL (hasil db push lama) dibuat ulang jadi RESTRICT; dijalankan ulang tanpa error", async () => {
+    await migrateTestDb();
+    await withClient(async (c) => {
+      const fk = () =>
+        c
+          .query("SELECT confdeltype, confupdtype FROM pg_constraint WHERE conname = 'categories_brand_id_fkey'")
+          .then((r) => r.rows[0] as { confdeltype: string; confupdtype: string });
+      assert.deepEqual(await fk(), { confdeltype: "r", confupdtype: "c" });
+      await c.query(`
+        ALTER TABLE categories ALTER COLUMN brand_id DROP NOT NULL;
+        ALTER TABLE categories DROP CONSTRAINT categories_brand_id_fkey;
+        ALTER TABLE categories ADD CONSTRAINT categories_brand_id_fkey FOREIGN KEY (brand_id) REFERENCES brands(id)
+          ON DELETE SET NULL ON UPDATE CASCADE;
+        ALTER TABLE categories ALTER COLUMN brand_id SET NOT NULL;
+      `);
+      assert.equal((await fk()).confdeltype, "n");
+      await c.query(sqlFile("009_brand_fk_restrict.sql"));
+      assert.deepEqual(await fk(), { confdeltype: "r", confupdtype: "c" });
+      await c.query(sqlFile("009_brand_fk_restrict.sql"));
+      assert.deepEqual(await fk(), { confdeltype: "r", confupdtype: "c" });
+      const { rows } = await c.query(
+        "SELECT conname FROM pg_constraint WHERE conname = ANY($1) AND confdeltype = 'r' AND confupdtype = 'c'",
+        [BRAND_TABLES.map((t) => `${t}_brand_id_fkey`)],
+      );
+      assert.equal(rows.length, 8);
     });
   });
 
@@ -117,7 +148,12 @@ describe("migrasi multi-brand 006–008", () => {
       `);
 
       const applied = await applyPending(c, { appliedBy: "test" });
-      assert.deepEqual(applied, ["006_multi_brand_rbac.sql", "007_default_brand_backfill.sql", "008_brand_id_not_null.sql"]);
+      assert.deepEqual(applied, [
+        "006_multi_brand_rbac.sql",
+        "007_default_brand_backfill.sql",
+        "008_brand_id_not_null.sql",
+        "009_brand_fk_restrict.sql",
+      ]);
 
       const brand = await defaultBrand(c);
       assert.equal(brand.name, "Toko X");
@@ -173,6 +209,27 @@ describe("migrasi multi-brand 006–008", () => {
       );
       assert.equal(nullable.length, 8);
       assert.ok(nullable.every((r) => r.is_nullable === "NO"));
+
+      // Idempoten pada data nyata: perubahan setelah migrasi (tautan ADMIN → Staff, rename brand) tidak ditimpa
+      // bila 006–008 dijalankan ulang.
+      await c.query(
+        `UPDATE user_brand_roles SET role_id = (SELECT id FROM roles WHERE brand_id = $1 AND name = 'Staff')
+         WHERE user_id = '00000000-0000-0000-0000-000000000002'`,
+        [brand.id],
+      );
+      await c.query("UPDATE brands SET name = 'Toko X Baru' WHERE id = $1", [brand.id]);
+      const ubrBefore = await count(c, "user_brand_roles");
+      for (const name of ["006_multi_brand_rbac.sql", "007_default_brand_backfill.sql", "008_brand_id_not_null.sql"]) {
+        await c.query(sqlFile(name));
+      }
+      assert.equal(await count(c, "user_brand_roles"), ubrBefore);
+      const { rows: staff } = await c.query(
+        `SELECT r.name FROM user_brand_roles ubr JOIN roles r ON r.id = ubr.role_id
+         WHERE ubr.user_id = '00000000-0000-0000-0000-000000000002'`,
+      );
+      assert.deepEqual(staff, [{ name: "Staff" }]);
+      assert.equal((await defaultBrand(c)).name, "Toko X Baru");
+      assert.equal(await count(c, "brands"), 1);
     });
   });
 

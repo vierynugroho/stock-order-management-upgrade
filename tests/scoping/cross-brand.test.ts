@@ -172,7 +172,7 @@ describe("isolasi lintas brand", () => {
       products: "product",
       "sales-channels": "sales-channel",
     };
-    // file → method → kode permission | "auth" (auth: true) | "none"
+    // file → method → kode permission (guard any-of: kode digabung "|") | "auth" (auth: true) | "none"
     const expected: Record<string, Record<string, string>> = {
       "[...path]/route.ts": { GET: "none", POST: "none", PUT: "none", PATCH: "none", DELETE: "none" },
       "auth/login/route.ts": { POST: "none" },
@@ -189,7 +189,8 @@ describe("isolasi lintas brand", () => {
       "shop/route.ts": { GET: "shop.manage", POST: "shop.manage", PATCH: "shop.manage" },
       "shipping-cost/calculate/route.ts": { GET: "shipping-cost.calculate" },
       "permissions/route.ts": { GET: "role.manage" },
-      "roles/route.ts": { GET: "role.manage", POST: "role.manage" },
+      // Daftar role juga untuk pengelola anggota (pilihan role); tulis tetap role.manage.
+      "roles/route.ts": { GET: "role.manage|user.invite", POST: "role.manage" },
       "roles/[id]/route.ts": { GET: "role.manage", PUT: "role.manage", DELETE: "role.manage" },
       "members/route.ts": { GET: "user.invite", POST: "user.invite" },
       "members/[userId]/route.ts": { PUT: "user.invite", DELETE: "user.invite" },
@@ -227,7 +228,9 @@ describe("isolasi lintas brand", () => {
       const found: Record<string, string> = {};
       for (let i = 0; i < chunks.length; i += 2) {
         const body = chunks[i + 1].split(/\nexport const /)[0];
-        const perm = body.match(/permission:\s*"([^"]+)"/)?.[1];
+        const single = body.match(/permission:\s*"([^"]+)"/)?.[1];
+        const anyOf = body.match(/permission:\s*\[([^\]]*)\]/)?.[1];
+        const perm = single ?? (anyOf !== undefined ? [...anyOf.matchAll(/"([^"]+)"/g)].map((m) => m[1]).join("|") : undefined);
         found[chunks[i]] = perm ?? (/platformAdmin:\s*true/.test(body) ? "platform" : /auth:\s*true/.test(body) ? "auth" : "none");
       }
       const exp = expected[file];

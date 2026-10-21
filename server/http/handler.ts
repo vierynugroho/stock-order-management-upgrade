@@ -38,8 +38,8 @@ type Guard<P extends Params> = (ctx: HandlerContext<P>) => Promise<ServiceRespon
 interface HandlerOptions<P extends Params> {
 	// Cukup login (mis. auth/current). Brand aktif bersifat opsional; bila ada dan valid, `access` terisi.
 	auth?: true;
-	// Wajib login + brand aktif + keanggotaan + kode permission ini.
-	permission?: PermissionCode;
+	// Wajib login + brand aktif + keanggotaan + kode permission ini (array = cukup salah satu).
+	permission?: PermissionCode | PermissionCode[];
 	// Wajib login sebagai platform admin.
 	platformAdmin?: true;
 	// Pengganti validateRequest(schema), divalidasi terhadap { body, query, params }
@@ -66,8 +66,16 @@ const formatValidationError = (err: unknown) => {
 };
 
 const noActiveBrand = () => ServiceResponse.failure("Brand aktif belum dipilih", null, StatusCodes.FORBIDDEN);
-const missingPermission = (code: PermissionCode) =>
-	ServiceResponse.failure(`Forbidden - tidak memiliki izin ${code}`, null, StatusCodes.FORBIDDEN);
+const missingPermission = (required: PermissionCode | PermissionCode[]) =>
+	ServiceResponse.failure(
+		`Forbidden - tidak memiliki izin ${Array.isArray(required) ? required.join(" atau ") : required}`,
+		null,
+		StatusCodes.FORBIDDEN,
+	);
+
+/** true bila `granted` memuat kode `required` (array: salah satunya). */
+const hasPermission = (granted: readonly string[], required: PermissionCode | PermissionCode[]) =>
+	Array.isArray(required) ? required.some((code) => granted.includes(code)) : granted.includes(required);
 
 export const createHandler = <P extends Params = Params>(
 	options: HandlerOptions<P>,
@@ -92,7 +100,7 @@ export const createHandler = <P extends Params = Params>(
 					if (!user.activeBrandId) return json(noActiveBrand());
 					access = await resolveAccess(user, user.activeBrandId);
 					if (!access) return json(noActiveBrand());
-					if (options.permission && !access.permissions.includes(options.permission)) {
+					if (options.permission && !hasPermission(access.permissions, options.permission)) {
 						return json(missingPermission(options.permission));
 					}
 				} else if (user.activeBrandId) {

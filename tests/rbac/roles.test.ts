@@ -375,4 +375,44 @@ describe("API role & permission", () => {
     });
     assert.equal(post.status, 403);
   });
+
+  it("GET /api/roles cukup role.manage ATAU user.invite; tulis tetap role.manage", async () => {
+    const base = basePrisma();
+    const withRole = async (name: string, codes: string[]) => {
+      const perms = await base.permission.findMany({ where: { code: { in: codes } } });
+      const role = await base.role.create({
+        data: { brandId, name, rolePermissions: { create: perms.map((p) => ({ permissionId: p.id })) } },
+      });
+      const user = await base.user.create({ data: { email: `${name.toLowerCase().replace(/ /g, "-")}@test.local`, fullname: name } });
+      await base.userBrandRole.create({ data: { userId: user.id, brandId, roleId: role.id } });
+      return tokenFor(user.id, brandId);
+    };
+
+    // Pengelola anggota (user.invite saja): boleh membaca daftar role, tidak boleh membuat/mengubah.
+    const inviter = await withRole("Hanya Invite", ["user.invite"]);
+    const list = await call(rolesRoute.GET, { url: "/api/roles", token: inviter });
+    assert.equal(list.status, 200);
+    assert.ok((list.body.responseObject as { name: string }[]).some((r) => r.name === "Owner"));
+    const post = await call(rolesRoute.POST, {
+      url: "/api/roles",
+      token: inviter,
+      json: { name: "Coba Hanya Invite", permissionCodes: [] },
+    });
+    assert.equal(post.status, 403);
+    assert.equal(post.body.message, "Forbidden - tidak memiliki izin role.manage");
+    const detail = await call(roleIdRoute.GET, {
+      url: `/api/roles/${roleIds.Staff}`,
+      token: inviter,
+      params: { id: roleIds.Staff },
+    });
+    assert.equal(detail.status, 403);
+    const catalog = await call(permissionsRoute.GET, { url: "/api/permissions", token: inviter });
+    assert.equal(catalog.status, 403);
+
+    // Tanpa keduanya: 403 dengan pesan any-of.
+    const neither = await withRole("Hanya Order", ["order.read"]);
+    const denied = await call(rolesRoute.GET, { url: "/api/roles", token: neither });
+    assert.equal(denied.status, 403);
+    assert.equal(denied.body.message, "Forbidden - tidak memiliki izin role.manage atau user.invite");
+  });
 });

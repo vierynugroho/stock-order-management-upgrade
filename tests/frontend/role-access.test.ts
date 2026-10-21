@@ -89,7 +89,7 @@ describe("batas pemberian hak (UI)", () => {
     assert.equal(memberActionBlockReason({ userId: "u2", role: { id: "r-kasir", name: "Kasir" } }, me, roles), null);
     const owner = { ...actor([], "Owner"), userId: "u1" };
     assert.equal(memberActionBlockReason({ userId: "u2", role: { id: "r-owner", name: "Owner" } }, owner, roles), null);
-    // Tanpa daftar role (pelaku tanpa role.manage): fallback ke nama role.
+    // Daftar role belum/tidak termuat: fallback ke nama role.
     assert.ok(memberActionBlockReason({ userId: "u2", role: { id: "x", name: "Owner" } }, me, []));
   });
 

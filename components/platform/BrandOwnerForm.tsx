@@ -11,7 +11,7 @@ import {
   newMemberSchema,
   toNewMemberPayload,
   type NewMemberValues,
-} from "@/components/role-access/MemberForm";
+} from "@/components/shared/member-fields";
 import { useAddPlatformBrandOwner } from "@/hooks/usePlatformBrands";
 import { useToast } from "@/hooks/use-toast";
 import { getApiErrorMessage } from "@/lib/utils";

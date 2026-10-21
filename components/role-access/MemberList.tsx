@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Info, Trash2, UserPlus, Users } from "lucide-react";
+import { Trash2, UserPlus, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -9,7 +9,8 @@ import { EmptyState } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/badge";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { ErrorState } from "@/components/shared/ErrorState";
-import { MemberForm, SELECT_CLASS } from "@/components/role-access/MemberForm";
+import { MemberForm } from "@/components/role-access/MemberForm";
+import { SELECT_CLASS } from "@/components/shared/member-fields";
 import { useCurrentUser } from "@/hooks/useAuth";
 import { useChangeMemberRole, useMembers, useRemoveMember } from "@/hooks/useMembers";
 import { usePermissions } from "@/hooks/usePermissions";
@@ -19,17 +20,18 @@ import { isRoleAssignable, memberActionBlockReason } from "@/lib/role-access";
 import { getApiErrorMessage } from "@/lib/utils";
 import type { ApiMember } from "@/types/api";
 
+const NO_ASSIGNABLE_ROLE = "Tidak ada role yang bisa Anda berikan";
+
 /** Tab Anggota: daftar anggota brand aktif, ganti role, keluarkan, tambah. Butuh `user.invite`. */
 export function MemberList() {
   const { toast } = useToast();
-  const { can, permissions, isPlatformAdmin, role } = usePermissions();
+  const { permissions, isPlatformAdmin, role } = usePermissions();
   const { data: currentUser } = useCurrentUser();
   const userId = currentUser?.responseObject?.id ?? null;
 
-  // Daftar role (`GET /roles`) butuh `role.manage`; tanpa itu pilihan role tidak tersedia.
-  const canListRoles = can("role.manage");
+  // `GET /roles` terbuka untuk role.manage atau user.invite (pilihan role untuk anggota).
   const membersQuery = useMembers();
-  const rolesQuery = useRoles(canListRoles);
+  const rolesQuery = useRoles();
   const changeRoleMutation = useChangeMemberRole();
   const removeMutation = useRemoveMember();
 
@@ -40,20 +42,21 @@ export function MemberList() {
   const roles = useMemo(() => rolesQuery.data ?? [], [rolesQuery.data]);
   const assignableRoles = useMemo(() => roles.filter((r) => isRoleAssignable(r, actor)), [roles, actor]);
 
-  if (membersQuery.isLoading || (canListRoles && rolesQuery.isLoading)) return <LoadingState />;
+  if (membersQuery.isLoading || rolesQuery.isLoading) return <LoadingState />;
   if (membersQuery.isError || rolesQuery.isError) {
     return (
       <ErrorState
         message="Gagal memuat data anggota"
         onRetry={() => {
           membersQuery.refetch();
-          if (canListRoles) rolesQuery.refetch();
+          rolesQuery.refetch();
         }}
       />
     );
   }
 
   const members = membersQuery.data ?? [];
+  const noAssignableRole = assignableRoles.length === 0;
 
   const changeRole = (member: ApiMember, roleId: string) => {
     if (roleId === member.role.id) return;
@@ -83,19 +86,15 @@ export function MemberList() {
 
   return (
     <div className="space-y-4">
-      {!canListRoles && (
-        <div className="flex gap-2 rounded-lg border border-info/30 bg-info/10 p-3 text-sm text-info">
-          <Info className="h-4 w-4 shrink-0 mt-0.5" />
-          <span>
-            Menambah anggota dan mengganti role membutuhkan izin kelola role (role.manage) untuk memuat daftar role.
-          </span>
-        </div>
-      )}
-      <div className="flex justify-end">
-        <Button variant="gradient" onClick={() => setFormOpen(true)} disabled={!canListRoles || assignableRoles.length === 0}>
-          <UserPlus className="mr-2 h-4 w-4" />
-          Tambah anggota
-        </Button>
+      <div className="flex flex-col items-end gap-1">
+        {/* span: tooltip tetap tampil walau tombol disabled. */}
+        <span title={noAssignableRole ? NO_ASSIGNABLE_ROLE : undefined}>
+          <Button variant="gradient" onClick={() => setFormOpen(true)} disabled={noAssignableRole}>
+            <UserPlus className="mr-2 h-4 w-4" />
+            Tambah anggota
+          </Button>
+        </span>
+        {noAssignableRole && <p className="text-xs text-muted-foreground">{NO_ASSIGNABLE_ROLE}</p>}
       </div>
 
       <Card className="overflow-hidden">
@@ -116,7 +115,7 @@ export function MemberList() {
                 {members.map((member) => {
                   const blocked = memberActionBlockReason(member, actor, roles);
                   const isSelf = member.userId === userId;
-                  const roleLocked = Boolean(blocked) || !canListRoles || changeRoleMutation.isPending;
+                  const roleLocked = Boolean(blocked) || changeRoleMutation.isPending;
                   // Role saat ini selalu ditampilkan walau tidak bisa diberikan pelaku.
                   const options = assignableRoles.some((r) => r.id === member.role.id)
                     ? assignableRoles

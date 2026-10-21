@@ -1,10 +1,9 @@
-import { PrismaClient, ProductTypes } from "@prisma/client";
+import { type PrismaClient, ProductTypes } from "@prisma/client";
 
-export async function ProductsSeeder() {
+export async function ProductsSeeder(prisma: PrismaClient, brandId: string) {
 	console.log("Seeding products...");
-	const prisma = new PrismaClient();
 
-	try {
+	{
 		console.time("Categories seeding");
 		const categories = [
 			{ name: "Pakaian" },
@@ -15,7 +14,7 @@ export async function ProductsSeeder() {
 		];
 
 		await prisma.category.createMany({
-			data: categories,
+			data: categories.map((c) => ({ ...c, brandId })),
 			skipDuplicates: true,
 		});
 		console.timeEnd("Categories seeding");
@@ -23,6 +22,7 @@ export async function ProductsSeeder() {
 		console.time("Products seeding");
 		// Dapatkan ID kategori yang sudah dibuat
 		const categoryIds = await prisma.category.findMany({
+			where: { brandId },
 			select: { id: true, name: true },
 		});
 
@@ -72,9 +72,14 @@ export async function ProductsSeeder() {
 			},
 		];
 
+		const existingProducts = new Set(
+			(await prisma.product.findMany({ where: { brandId }, select: { name: true } })).map((p) => p.name),
+		);
+
 		for (const product of products) {
+			if (existingProducts.has(product.name)) continue;
 			const createdProduct = await prisma.product.create({
-				data: product,
+				data: { ...product, brandId },
 			});
 
 			// Buat varian produk
@@ -129,9 +134,5 @@ export async function ProductsSeeder() {
 		console.timeEnd("Products seeding");
 
 		console.log("Product seeding complete.");
-	} catch (error) {
-		console.error("Error in product seeder:", error);
-	} finally {
-		await prisma.$disconnect();
 	}
 }

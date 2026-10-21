@@ -1,10 +1,8 @@
-import { PrismaClient } from "@prisma/client";
+import type { PrismaClient } from "@prisma/client";
 import Cities from "../data/cities_convert.json";
 import Districts from "../data/districts_convert.json";
 import Provinces from "../data/provinces_convert.json";
 import Villages from "../data/villages_convert.json";
-
-const prisma = new PrismaClient();
 
 const BATCH_SIZE = 100;
 
@@ -21,7 +19,7 @@ const batchInsert = async <T>(
 	}
 };
 
-export async function RegionSeeder() {
+export async function RegionSeeder(prisma: PrismaClient) {
 	const provincesData = Provinces.map((province) => ({
 		id: BigInt(province.id),
 		name: province.name,

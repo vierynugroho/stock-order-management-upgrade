@@ -1,7 +1,5 @@
-import { PrismaClient, Roles } from "@prisma/client";
+import { type PrismaClient, Roles } from "@prisma/client";
 import bcrypt from "bcrypt";
-
-const prisma = new PrismaClient();
 
 const users = [
 	{
@@ -26,8 +24,8 @@ const users = [
 	}),
 ];
 
-export async function UserSeeder() {
-	try {
+export async function UserSeeder(prisma: PrismaClient) {
+	{
 		console.log("Seeding users...");
 
 		for (const user of users) {
@@ -53,7 +51,5 @@ export async function UserSeeder() {
 		}
 
 		console.log("User seeding completed successfully");
-	} catch (error) {
-		console.error("Error seeding users:", error);
 	}
 }

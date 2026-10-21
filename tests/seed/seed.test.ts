@@ -1,0 +1,75 @@
+// Test seeder default: idempoten, multi-brand aware, dan melempar error saat gagal.
+import assert from "node:assert/strict";
+import { after, before, describe, it } from "node:test";
+import { migrateTestDb, TEST_DB_URL, withClient } from "../helpers/db";
+
+process.env.DATABASE_POOL_URL = TEST_DB_URL;
+
+const count = (sql: string, params: unknown[] = []) =>
+  withClient(async (c) => Number((await c.query(sql, params)).rows[0].n));
+
+describe("runSeed", () => {
+  before(async () => {
+    await migrateTestDb();
+  });
+
+  after(async () => {
+    process.exitCode = process.exitCode ?? 0;
+  });
+
+  it("dua kali berturut-turut tanpa error, hasil identik", async () => {
+    const { runSeed } = await import("../../prisma/seeders/main");
+    await runSeed();
+    const snapshot = async () => ({
+      brands: await count(`SELECT count(*) n FROM brands`),
+      users: await count(`SELECT count(*) n FROM users`),
+      roles: await count(`SELECT count(*) n FROM roles`),
+      ubr: await count(`SELECT count(*) n FROM user_brand_roles`),
+      products: await count(`SELECT count(*) n FROM products`),
+      categories: await count(`SELECT count(*) n FROM categories`),
+      customers: await count(`SELECT count(*) n FROM customers`),
+      paymentMethods: await count(`SELECT count(*) n FROM payment_methods`),
+      deliveryPlaces: await count(`SELECT count(*) n FROM delivery_places`),
+      salesChannels: await count(`SELECT count(*) n FROM sales_channels`),
+    });
+    const first = await snapshot();
+    await runSeed();
+    assert.deepEqual(await snapshot(), first);
+  });
+
+  it("1 brand, 11 user, 3 role, tautan user benar", async () => {
+    assert.equal(await count(`SELECT count(*) n FROM brands`), 1);
+    assert.equal(await count(`SELECT count(*) n FROM users`), 11);
+    assert.equal(await count(`SELECT count(*) n FROM roles`), 3);
+    const link = (email: string) =>
+      withClient(
+        async (c) =>
+          (
+            await c.query(
+              `SELECT r.name, u.is_platform_admin FROM users u JOIN user_brand_roles ubr ON ubr.user_id = u.id
+               JOIN roles r ON r.id = ubr.role_id WHERE u.email = $1`,
+              [email],
+            )
+          ).rows,
+      );
+    assert.deepEqual(await link("superadmin@albana.com"), [{ name: "Owner", is_platform_admin: true }]);
+    assert.deepEqual(await link("admin3@albana.com"), [{ name: "Admin", is_platform_admin: false }]);
+  });
+
+  it("semua data contoh milik brand default", async () => {
+    for (const t of ["products", "orders", "categories", "customers", "payment_methods", "delivery_places", "sales_channels"]) {
+      assert.equal(
+        await count(`SELECT count(*) n FROM ${t} WHERE brand_id <> (SELECT id FROM brands WHERE slug = 'albana-clodi')`),
+        0,
+        t,
+      );
+    }
+    assert.ok((await count(`SELECT count(*) n FROM products`)) > 0);
+  });
+
+  it("melempar error bila gagal (tidak menelan)", async () => {
+    await withClient((c) => c.query(`DROP TABLE categories CASCADE`));
+    const { runSeed } = await import("../../prisma/seeders/main");
+    await assert.rejects(runSeed());
+  });
+});

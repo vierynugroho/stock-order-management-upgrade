@@ -1,15 +1,17 @@
-import { CustomerCategories, CustomerStatuses, PrismaClient } from "@prisma/client";
+import { CustomerCategories, CustomerStatuses, type PrismaClient } from "@prisma/client";
 
-const prisma = new PrismaClient();
+/** Buang item yang sudah ada (brandId + key) agar seeder idempoten — model ini tidak punya unique constraint. */
+function onlyNew<T extends Record<string, unknown>>(items: T[], existing: unknown[], key: keyof T) {
+	const seen = new Set(existing);
+	return items.filter((item) => !seen.has(item[key]));
+}
 
-export async function OrderSeeder() {
-	try {
+export async function OrderSeeder(prisma: PrismaClient, brandId: string) {
+	{
 		console.log("Starting order seed...");
 
 		// Seed customers
 		console.time("Customers seeding");
-		const customerCategories = Object.values(CustomerCategories);
-		const customerStatuses = Object.values(CustomerStatuses);
 
 		const customers = [
 			{
@@ -140,9 +142,9 @@ export async function OrderSeeder() {
 			},
 		];
 
+		const existingCustomers = await prisma.customer.findMany({ where: { brandId }, select: { email: true } });
 		const createdCustomers = await prisma.customer.createMany({
-			data: customers,
-			skipDuplicates: true,
+			data: onlyNew(customers, existingCustomers.map((c) => c.email), "email").map((d) => ({ ...d, brandId })),
 		});
 		console.timeEnd("Customers seeding");
 		console.log(`Created ${createdCustomers.count} customers`);
@@ -183,9 +185,9 @@ export async function OrderSeeder() {
 			},
 		];
 
+		const existingPaymentMethods = await prisma.paymentMethod.findMany({ where: { brandId }, select: { name: true } });
 		const createdPaymentMethods = await prisma.paymentMethod.createMany({
-			data: paymentMethods,
-			skipDuplicates: true,
+			data: onlyNew(paymentMethods, existingPaymentMethods.map((p) => p.name), "name").map((d) => ({ ...d, brandId })),
 		});
 		console.timeEnd("Payment methods seeding");
 		console.log(`Created ${createdPaymentMethods.count} payment methods`);
@@ -240,9 +242,9 @@ export async function OrderSeeder() {
 			},
 		];
 
+		const existingDeliveryPlaces = await prisma.deliveryPlace.findMany({ where: { brandId }, select: { name: true } });
 		const createdDeliveryPlaces = await prisma.deliveryPlace.createMany({
-			data: deliveryPlaces,
-			skipDuplicates: true,
+			data: onlyNew(deliveryPlaces, existingDeliveryPlaces.map((p) => p.name), "name").map((d) => ({ ...d, brandId })),
 		});
 		console.timeEnd("Delivery places seeding");
 		console.log(`Created ${createdDeliveryPlaces.count} delivery places`);
@@ -262,14 +264,12 @@ export async function OrderSeeder() {
 			{ name: "Offline Store", isActive: true },
 		];
 
+		const existingSalesChannels = await prisma.salesChannel.findMany({ where: { brandId }, select: { name: true } });
 		await prisma.salesChannel.createMany({
-			data: salesChannels,
-			skipDuplicates: true,
+			data: onlyNew(salesChannels, existingSalesChannels.map((c) => c.name), "name").map((d) => ({ ...d, brandId })),
 		});
 		console.timeEnd("Sales channels seeding");
 
 		console.log("Order seeding complete.");
-	} catch (error) {
-		console.error("Error in order seeder:", error);
 	}
 }

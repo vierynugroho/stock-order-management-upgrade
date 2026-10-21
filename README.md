@@ -7,6 +7,20 @@ Aplikasi manajemen operasional untuk kebutuhan penjualan, produk, customer, lapo
 Dokumentasi API yang digunakan:
 https://documenter.getpostman.com/view/22814931/2sB2j689my
 
+## Arsitektur (Full Stack Next.js)
+API yang sebelumnya berada di project Express (`albana-clodi-backend`) sekarang berjalan di project ini sebagai Route Handlers Next.js, dengan path dan format respons yang sama, di bawah prefix `/api`.
+
+- `app/api/**/route.ts` — endpoint (pengganti router + controller Express)
+- `server/http/` — auth JWT, validasi zod, parsing JSON/form-data (pengganti middleware Express & multer)
+- `server/modules/` — model & service per modul (dipindah dari backend)
+- `prisma/` — schema, migrations, seeders, dan data region untuk seeder
+
+Setup:
+1. Salin `.env.example` ke `.env`, lalu isi variabel database, JWT, dan Raja Ongkir.
+2. `npm install` (otomatis menjalankan `prisma generate`)
+3. `npm run db:deploy` untuk menerapkan migrasi, `npm run db:seed` untuk seed data
+4. `npm run dev`
+
 ## Role Yang Tersedia
 Berdasarkan skema validasi register, role yang didukung adalah:
 - `superadmin`

@@ -1,7 +1,8 @@
 // lib/api.ts
 import axios, { AxiosResponse, InternalAxiosRequestConfig } from "axios";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL;
+// API sekarang berada di Next.js route handlers (app/api), default ke same-origin /api
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || "/api";
 
 const api = axios.create({
   baseURL: API_BASE,

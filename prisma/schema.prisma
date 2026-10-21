@@ -1,0 +1,570 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_POOL_URL")
+}
+
+enum Roles {
+  ADMIN
+  SUPERADMIN
+}
+
+enum PaymentStatus {
+  SETTLEMENT
+  PENDING
+  CANCEL
+  INSTALLMENTS
+}
+
+enum ProductTypes {
+  BARANG_STOK_SENDIRI
+  BARANG_SUPPLIER_LAIN
+  BARANG_PRE_ORDER
+}
+
+enum CustomerCategories {
+  CUSTOMER
+  RESELLER
+  DROPSHIPPER
+  MEMBER
+  AGENT
+}
+
+enum CustomerStatuses {
+  ACTIVE
+  NONACTIVE
+}
+
+enum ProductDiscountTypes {
+  PERCENTAGE
+  NOMINAL
+}
+
+model User {
+  id              String          @id @default(uuid()) @db.Uuid
+  fullname        String?
+  email           String?         @unique
+  password        String?
+  phoneNumber     String?
+  role            Roles?
+  isPlatformAdmin Boolean         @default(false) @map("is_platform_admin")
+  createdAt       DateTime?       @map("created_at")
+  userBrandRoles  UserBrandRole[]
+
+  @@index([email])
+  @@map("users")
+}
+
+model Brand {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String
+  slug        String   @unique
+  description String?  @db.Text
+  email       String?
+  phoneNumber String?  @map("phone_number")
+  address     String?  @db.Text
+  owner       String?
+  logo        String?
+  banner      String?
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  userBrandRoles UserBrandRole[]
+  roles          Role[]
+  products       Product[]
+  categories     Category[]
+  customers      Customer[]
+  orders         Order[]
+  expenses       Expense[]
+  paymentMethods PaymentMethod[]
+  salesChannels  SalesChannel[]
+  deliveryPlaces DeliveryPlace[]
+
+  @@map("brands")
+}
+
+model Permission {
+  id          String   @id @default(uuid()) @db.Uuid
+  code        String   @unique
+  resource    String
+  action      String
+  description String?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  rolePermissions RolePermission[]
+
+  @@index([resource])
+  @@map("permissions")
+}
+
+model Role {
+  id        String   @id @default(uuid()) @db.Uuid
+  brandId   String   @map("brand_id") @db.Uuid
+  name      String
+  isDefault Boolean  @default(false) @map("is_default")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  brand           Brand            @relation(fields: [brandId], references: [id])
+  rolePermissions RolePermission[]
+  userBrandRoles  UserBrandRole[]
+
+  @@unique([brandId, name])
+  @@map("roles")
+}
+
+model RolePermission {
+  roleId       String @map("role_id") @db.Uuid
+  permissionId String @map("permission_id") @db.Uuid
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+model UserBrandRole {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  brandId   String   @map("brand_id") @db.Uuid
+  roleId    String   @map("role_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  brand Brand @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  role  Role  @relation(fields: [roleId], references: [id])
+
+  @@unique([userId, brandId])
+  @@map("user_brand_roles")
+}
+
+model Category {
+  id        String    @id @default(uuid()) @db.Uuid
+  brandId   String?   @map("brand_id") @db.Uuid
+  name      String?
+  brand     Brand?    @relation(fields: [brandId], references: [id])
+  products  Product[]
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  @@unique([brandId, name])
+  @@index([brandId])
+  @@index([name])
+  @@map("categories")
+}
+
+model Product {
+  id          String        @id @default(uuid()) @db.Uuid
+  brandId     String?       @map("brand_id") @db.Uuid
+  categoryId  String?       @map("category_id") @db.Uuid
+  name        String?
+  type        ProductTypes?
+  description String?       @db.Text
+  weight      Float?
+  isPublish   Boolean?      @default(true) @map("is_publish")
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  brand           Brand?            @relation(fields: [brandId], references: [id])
+  category        Category?         @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  productVariants ProductVariant[]
+  orderDetails    OrderDetail[]
+  ProductDiscount ProductDiscount[]
+  OrderProduct    OrderProduct[]
+
+  @@index([brandId])
+  @@index([categoryId, name, isPublish])
+  @@index([type, isPublish])
+  @@index([createdAt, updatedAt])
+  @@map("products")
+}
+
+model ProductDiscount {
+  id        String                @id @default(uuid()) @db.Uuid
+  productId String?               @map("product_id") @db.Uuid
+  type      ProductDiscountTypes?
+  value     Decimal?
+  startDate DateTime?
+  endDate   DateTime?
+  createdAt DateTime              @default(now()) @map("created_at")
+  updatedAt DateTime              @updatedAt @map("updated_at")
+
+  product Product? @relation(fields: [productId], references: [id])
+
+  @@index([productId, type])
+  @@index([startDate, endDate])
+  @@map("product_discounts")
+}
+
+model ProductPrice {
+  id               String   @id @default(uuid()) @db.Uuid
+  productVariantId String?  @map("product_variant_id") @db.Uuid
+  normal           Float?
+  buy              Float?
+  reseller         Float?
+  agent            Float?
+  member           Float?
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  productVariant ProductVariant? @relation(fields: [productVariantId], references: [id], onDelete: Cascade)
+
+  @@index([productVariantId])
+  @@index([normal, buy, reseller, agent, member])
+  @@map("product_prices")
+}
+
+model ProductVariant {
+  id        String   @id @default(uuid()) @db.Uuid
+  productId String?  @map("product_id") @db.Uuid
+  sku       String?
+  stock     Int?
+  size      String?
+  color     String?
+  imageUrl  String?  @map("image_url")
+  barcode   String?  @db.Text
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  product       Product?       @relation(fields: [productId], references: [id], onDelete: Cascade)
+  productPrices ProductPrice[]
+  OrderProduct  OrderProduct[]
+
+  @@index([productId, sku])
+  @@index([stock, size, color])
+  @@index([createdAt, updatedAt])
+  @@map("product_variant")
+}
+
+model Customer {
+  id            String              @id @default(uuid()) @db.Uuid
+  brandId       String?             @map("brand_id") @db.Uuid
+  name          String?
+  category      CustomerCategories?
+  address       String?             @db.Text
+  province      String?
+  city          String?
+  district      String?
+  village       String?
+  addressDetail String?             @map("address_detail")
+  postalCode    String?             @map("postal_code")
+  phoneNumber   String?             @map("phone_number")
+  destinationId Int?                @map("destination_id")
+  email         String?
+  status        CustomerStatuses?
+  createdAt     DateTime            @default(now()) @map("created_at")
+  updatedAt     DateTime            @updatedAt @map("updated_at")
+
+  brand                  Brand?  @relation(fields: [brandId], references: [id])
+  ordersAsOrderer        Order[] @relation("OrdererCustomer")
+  ordersAsDeliveryTarget Order[] @relation("DeliveryTargetCustomer")
+
+  @@index([brandId])
+  @@index([name, email, phoneNumber])
+  @@index([category, status])
+  @@index([province, city, district, village])
+  @@index([destinationId])
+  @@index([createdAt, updatedAt])
+  @@map("customers")
+}
+
+model Order {
+  id                       String            @id @default(uuid()) @db.Uuid
+  brandId                  String?           @map("brand_id") @db.Uuid
+  ordererCustomerId        String?           @map("orderer_customer_id") @db.Uuid
+  deliveryTargetCustomerId String?           @map("delivery_target_customer_id") @db.Uuid
+  deliveryPlaceId          String?           @map("delivery_place_id") @db.Uuid
+  salesChannelId           String?           @map("sales_channel_id") @db.Uuid
+  orderDate                DateTime?         @map("order_date") @db.Date
+  note                     String?           @db.Text
+  createdAt                DateTime          @default(now()) @map("created_at")
+  updatedAt                DateTime          @updatedAt @map("updated_at")
+  brand                    Brand?            @relation(fields: [brandId], references: [id])
+  SalesChannel             SalesChannel?     @relation(fields: [salesChannelId], references: [id])
+  DeliveryPlace            DeliveryPlace?    @relation(fields: [deliveryPlaceId], references: [id])
+  OrdererCustomer          Customer?         @relation("OrdererCustomer", fields: [ordererCustomerId], references: [id])
+  DeliveryTargetCustomer   Customer?         @relation("DeliveryTargetCustomer", fields: [deliveryTargetCustomerId], references: [id])
+  OrderDetail              OrderDetail?
+  ShippingServices         ShippingService[]
+  Installment              Installment?
+
+  @@index([brandId])
+  @@index([ordererCustomerId])
+  @@index([deliveryTargetCustomerId])
+  @@index([orderDate])
+  @@index([deliveryPlaceId])
+  @@index([salesChannelId])
+  @@index([createdAt])
+  @@index([updatedAt])
+  @@index([id, ordererCustomerId, deliveryTargetCustomerId, orderDate])
+  @@index([id, salesChannelId, orderDate])
+  @@index([id, createdAt, updatedAt])
+  @@map("orders")
+}
+
+model OrderDetail {
+  id                 String         @id @default(uuid()) @db.Uuid
+  orderId            String         @unique @map("order_id") @db.Uuid
+  paymentMethodId    String?        @map("payment_method_id") @db.Uuid
+  code               String?
+  otherFees          Json?          @map("other_fees")
+  originalFinalPrice Float?         @map("original_price")
+  finalPrice         Float?         @map("final_price")
+  paymentStatus      PaymentStatus?
+  paymentDate        DateTime?      @map("payment_date")
+  receiptNumber      String?        @map("receipt_number")
+  createdAt          DateTime       @default(now()) @map("created_at")
+  updatedAt          DateTime       @updatedAt @map("updated_at")
+
+  Order         Order          @relation(fields: [orderId], references: [id])
+  PaymentMethod PaymentMethod? @relation(fields: [paymentMethodId], references: [id])
+  OrderProducts OrderProduct[]
+  Product       Product?       @relation(fields: [productId], references: [id])
+  productId     String?        @db.Uuid
+
+  @@index([orderId])
+  @@index([paymentMethodId])
+  @@index([paymentStatus])
+  @@index([code])
+  @@index([receiptNumber])
+  @@index([paymentDate])
+  @@index([createdAt])
+  @@index([updatedAt])
+  @@index([productId])
+  @@index([orderId, paymentStatus])
+  @@index([orderId, paymentMethodId])
+  @@index([orderId, createdAt])
+  @@map("order_details")
+}
+
+model OrderProduct {
+  id               String   @id @default(uuid()) @db.Uuid
+  orderId          String   @map("order_id") @db.Uuid
+  orderDetailId    String?  @map("order_detail_id") @db.Uuid
+  productId        String   @map("product_id") @db.Uuid
+  productVariantId String?  @map("product_variant_id") @db.Uuid
+  productQty       Int      @map("product_qty")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  Product        Product         @relation(fields: [productId], references: [id])
+  OrderDetail    OrderDetail?    @relation(fields: [orderDetailId], references: [id])
+  ProductVariant ProductVariant? @relation(fields: [productVariantId], references: [id])
+
+  @@index([orderId])
+  @@index([productId])
+  @@index([orderDetailId])
+  @@index([productVariantId])
+  @@index([createdAt])
+  @@index([orderId, productId])
+  @@index([orderId, orderDetailId])
+  @@index([orderDetailId, productId])
+  @@map("order_products")
+}
+
+model ShippingService {
+  id               String   @id @default(uuid()) @db.Uuid
+  orderId          String   @map("order_id") @db.Uuid
+  shippingName     String?  @map("shipping_name")
+  serviceName      String?  @map("service_name")
+  weight           Int?
+  isCod            Boolean? @default(false) @map("is_cod")
+  shippingCost     Float?   @map("shipping_cost")
+  shippingCashback Float?   @map("shipping_cashback")
+  shippingCostNet  Float?   @map("shipping_cost_net")
+  grandtotal       Float?
+  serviceFee       Float?   @map("service_fee")
+  netIncome        Float?   @map("net_income")
+  etd              String?
+  type             String? // reguler, cargo, instant
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  Order Order @relation(fields: [orderId], references: [id])
+
+  @@index([orderId])
+  @@index([shippingName])
+  @@index([serviceName])
+  @@index([type])
+  @@index([isCod])
+  @@index([createdAt])
+  @@index([orderId, shippingName])
+  @@index([orderId, type])
+  @@map("shipping_services")
+}
+
+model PaymentMethod {
+  id            String   @id @default(uuid()) @db.Uuid
+  brandId       String?  @map("brand_id") @db.Uuid
+  name          String?
+  bankName      String?  @map("bank_name")
+  bankBranch    String?  @map("bank_branch")
+  accountNumber String?  @map("account_number")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  brand        Brand?        @relation(fields: [brandId], references: [id])
+  orderDetails OrderDetail[]
+  Installment  Installment[]
+
+  @@index([brandId])
+  @@index([name])
+  @@index([bankName])
+  @@index([accountNumber])
+  @@map("payment_methods")
+}
+
+model DeliveryPlace {
+  id            String   @id @default(uuid()) @db.Uuid
+  brandId       String?  @map("brand_id") @db.Uuid
+  name          String?
+  address       String?  @db.Text
+  subdistrict   String?
+  phoneNumber   String?  @map("phone_number")
+  destinationId Int?     @map("destination_id")
+  email         String?
+  description   String?
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+  brand         Brand?   @relation(fields: [brandId], references: [id])
+  Order         Order[]
+
+  @@index([brandId])
+  @@index([name])
+  @@index([email])
+  @@index([phoneNumber])
+  @@index([destinationId])
+  @@index([subdistrict])
+  @@map("delivery_places")
+}
+
+model Expense {
+  id                String    @id @default(uuid()) @db.Uuid
+  brandId           String?   @map("brand_id") @db.Uuid
+  itemName          String?   @map("item_name")
+  itemPrice         Float?    @map("item_price")
+  expenseDate       DateTime? @map("expense_date")
+  qty               Int?      @map("item_total")
+  totalPrice        Float?    @map("total_price")
+  personResponsible String?   @map("person_responsible")
+  note              String?   @db.Text
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  brand Brand? @relation(fields: [brandId], references: [id])
+
+  @@index([brandId])
+  @@index([personResponsible])
+  @@map("expenses")
+}
+
+model ShopSetting {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String?
+  description String?  @db.Text
+  email       String?
+  phoneNumber String?  @map("phone_number")
+  address     String?  @db.Text
+  owner       String?
+  logo        String?
+  banner      String?
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("shop_settings")
+}
+
+model SalesChannel {
+  id        String   @id @default(uuid()) @db.Uuid
+  brandId   String?  @map("brand_id") @db.Uuid
+  name      String?
+  isActive  Boolean? @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  brand     Brand?   @relation(fields: [brandId], references: [id])
+  Order     Order[]
+
+  @@index([brandId])
+  @@index([name])
+  @@index([isActive])
+  @@map("sales_channels")
+}
+
+model Province {
+  id        BigInt   @id @default(autoincrement())
+  name      String?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  City City[]
+
+  @@index([name])
+  @@map("provinces")
+}
+
+model City {
+  id         BigInt   @id @default(autoincrement())
+  provinceId BigInt?  @map("province_id")
+  name       String?
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  province Province?  @relation(fields: [provinceId], references: [id])
+  District District[]
+
+  @@index([name])
+  @@map("cities")
+}
+
+model District {
+  id        BigInt   @id @default(autoincrement())
+  cityId    BigInt?  @map("city_id")
+  name      String?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  city    City?     @relation(fields: [cityId], references: [id])
+  Village Village[]
+
+  @@index([name])
+  @@map("districts")
+}
+
+model Village {
+  id         BigInt  @id @default(autoincrement())
+  districtId BigInt? @map("disctict_id")
+  name       String?
+  postalCode Int?
+
+  district District? @relation(fields: [districtId], references: [id])
+
+  @@index([name])
+  @@map("villages")
+}
+
+model Installment {
+  id              String   @id @default(uuid()) @db.Uuid
+  amount          Float
+  paymentDate     DateTime @map("payment_date")
+  isPaid          Boolean  @default(false) @map("is_paid")
+  paymentMethodId String   @map("payment_method_id") @db.Uuid
+  orderId         String   @unique @map("order_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  Order         Order         @relation(fields: [orderId], references: [id])
+  PaymentMethod PaymentMethod @relation(fields: [paymentMethodId], references: [id])
+
+  @@index([isPaid])
+  @@index([orderId])
+  @@index([paymentMethodId])
+  @@map("installments")
+}

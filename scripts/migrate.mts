@@ -23,9 +23,11 @@ import {
   applyPending,
   assertNoDrops,
   baseline,
+  baselineCandidates,
   type MigrationFile,
   migrationStatus,
   pendingOf,
+  readApplied,
   TABLE,
 } from "./lib/migrator.mjs";
 import { describeTarget } from "./lib/sql-guard.mjs";
@@ -84,14 +86,11 @@ async function main() {
   await client.connect();
   try {
     const files = await migrationStatus(client);
-    const missing = (await client
-      .query("SELECT to_regclass($1) AS r", [`public.${TABLE}`])
-      .then((r) => (r.rows[0].r ? client.query(`SELECT filename FROM ${TABLE}`) : { rows: [] }))
-    ).rows.filter((a: { filename: string }) => !files.some((f) => f.name === a.filename));
+    const missing = (await readApplied(client)).filter((a) => !files.some((f) => f.name === a.filename));
     const pending = printStatus(files, target);
     if (missing.length)
       console.warn(
-        `\n⚠ Tercatat berjalan tetapi filenya tidak ada lagi di prisma/sql: ${missing.map((m: { filename: string }) => m.filename).join(", ")}`,
+        `\n⚠ Tercatat berjalan tetapi filenya tidak ada lagi di prisma/sql: ${missing.map((m) => m.filename).join(", ")}`,
       );
     if (statusOnly) return;
 
@@ -104,7 +103,7 @@ async function main() {
         process.exitCode = 1;
         return;
       }
-      const marks = pending.filter((f) => f.name.localeCompare(baselineTo, "en", { numeric: true }) <= 0);
+      const marks = baselineCandidates(files, baselineTo);
       if (marks.length === 0) return console.log("\nTidak ada file BELUM yang perlu di-baseline.");
       console.log(
         `\nAkan ditandai BASELINE (TIDAK dieksekusi):\n${marks.map((f) => `  - ${f.name}`).join("\n")}`,

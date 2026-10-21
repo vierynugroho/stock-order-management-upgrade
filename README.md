@@ -13,13 +13,19 @@ API yang sebelumnya berada di project Express (`albana-clodi-backend`) sekarang 
 - `app/api/**/route.ts` — endpoint (pengganti router + controller Express)
 - `server/http/` — auth JWT, validasi zod, parsing JSON/form-data (pengganti middleware Express & multer)
 - `server/modules/` — model & service per modul (dipindah dari backend)
-- `prisma/` — schema, migrations, seeders, dan data region untuk seeder
+- `prisma/` — schema, file migrasi SQL (`prisma/sql/*.sql`, lihat `prisma/sql/README.md`), seeders, dan data region untuk seeder
+- `scripts/migrate.mts` — runner migrasi SQL (`npm run db:migrate`), mencatat file yang sudah berjalan di tabel `sql_migrations`
 
 Setup:
 1. Salin `.env.example` ke `.env`, lalu isi variabel database, JWT, dan Raja Ongkir.
 2. `npm install` (otomatis menjalankan `prisma generate`)
-3. `npm run db:deploy` untuk menerapkan migrasi, `npm run db:seed` untuk seed data
-4. `npm run dev`
+3. Migrasi database:
+   - `npm run db:migrate` — tampilkan status lalu jalankan file `prisma/sql/*.sql` yang belum berjalan (setelah konfirmasi `ya`); `npm run db:migrate -- --yes` untuk non-interaktif (CI).
+   - `npm run db:migrate:status` — hanya menampilkan status tiap file.
+   - DB produksi lama yang dibuat Prisma Migrate: sekali saja `npm run db:migrate -- --baseline 005_penyesuaian.sql` (menandai 001–005 sebagai sudah berjalan tanpa eksekusi), lalu `npm run db:migrate`.
+4. `npm run db:seed` untuk seed data
+5. `npm run dev`
+6. Test: `TEST_DATABASE_URL=postgresql://<user>@localhost:5432/albana_test npm test` (nama database harus berakhiran `_test`; isinya di-reset oleh test)
 
 ## Role Yang Tersedia
 Berdasarkan skema validasi register, role yang didukung adalah:

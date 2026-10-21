@@ -117,6 +117,7 @@ export async function applyPending(
   return withLock(client, async () => {
     await client.query(CREATE_TABLE);
     const pending = pendingOf(await migrationStatus(client, opts.dir)); // baca ulang di bawah lock
+    assertNoDrops(pending); // daftar bisa berubah sejak pengecekan pertama
     const done: string[] = [];
     for (const f of pending) {
       const started = Date.now();
@@ -147,6 +148,10 @@ export async function applyPending(
   });
 }
 
+/** File aktif yang belum tercatat s.d. `upTo` (inklusif) — calon BASELINE. */
+export const baselineCandidates = (files: MigrationFile[], upTo: string) =>
+  pendingOf(files).filter((f) => byName(f.name, upTo) <= 0);
+
 /** Tandai file aktif yang belum tercatat s.d. `upTo` sebagai BASELINE tanpa mengeksekusi. */
 export async function baseline(
   client: pg.Client,
@@ -158,7 +163,7 @@ export async function baseline(
   if (!files.some((f) => f.name === upTo)) throw new Error(`File baseline ${upTo} tidak ada`);
   return withLock(client, async () => {
     await client.query(CREATE_TABLE);
-    const marks = pendingOf(await migrationStatus(client, dir)).filter((f) => byName(f.name, upTo) <= 0);
+    const marks = baselineCandidates(await migrationStatus(client, dir), upTo);
     await client.query("BEGIN");
     try {
       for (const f of marks)

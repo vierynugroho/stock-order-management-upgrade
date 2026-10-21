@@ -1,5 +1,6 @@
 // Helper DB untuk test: memakai database terpisah (TEST_DATABASE_URL, default albana_test) dan TIDAK PERNAH
-// menyentuh database lain — reset hanya diizinkan bila nama DB berakhiran `_test`.
+// menyentuh database lain — reset/create hanya diizinkan bila nama DB berakhiran `_test` dan server-nya lokal
+// (localhost / 127.0.0.1 / ::1 / socket), kecuali ALLOW_REMOTE_TEST_DB=1.
 import { existsSync } from "node:fs";
 import pg from "pg";
 import { applyPending } from "../../scripts/lib/migrator.mjs";
@@ -14,15 +15,36 @@ function dbName(url: string) {
   return decodeURIComponent(new URL(url).pathname.replace(/^\//, ""));
 }
 
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1"]);
+
+/** Host tujuan: hostname URL, atau `?host=` / PGHOST (seperti libpq) bila hostname kosong. */
+function dbHost(url: URL, env: Record<string, string | undefined>) {
+  const host = decodeURIComponent(url.hostname).replace(/^\[(.*)\]$/, "$1");
+  return host || url.searchParams.get("host") || env.PGHOST || "localhost";
+}
+
+/** Tolak URL yang bukan database test lokal. Murni (tanpa koneksi) agar bisa dites. */
+export function assertTestDbUrl(url: string, env: Record<string, string | undefined> = process.env) {
+  const name = dbName(url);
+  if (!name.endsWith("_test")) {
+    throw new Error(`Database test ditolak: nama harus berakhiran _test (dapat: ${name})`);
+  }
+  const host = dbHost(new URL(url), env);
+  if (!LOCAL_HOSTS.has(host) && !host.startsWith("/") && env.ALLOW_REMOTE_TEST_DB !== "1") {
+    throw new Error(
+      `Database test ditolak: host ${host} bukan lokal (localhost/127.0.0.1/::1/socket). ` +
+        "Set ALLOW_REMOTE_TEST_DB=1 bila memang sengaja memakai server remote.",
+    );
+  }
+}
+
 let ensured = false;
 
 /** Buat database test bila belum ada (lewat koneksi ke database `postgres` pada server yang sama). */
 async function ensureDatabase() {
   if (ensured) return;
+  assertTestDbUrl(TEST_DB_URL);
   const name = dbName(TEST_DB_URL);
-  if (!name.endsWith("_test")) {
-    throw new Error(`Nama database test harus berakhiran _test (dapat: ${name})`);
-  }
   const admin = new URL(TEST_DB_URL);
   admin.pathname = "/postgres";
   const client = new pg.Client({ connectionString: admin.toString() });
@@ -48,10 +70,7 @@ export async function withClient<T>(fn: (c: pg.Client) => Promise<T>): Promise<T
 }
 
 export async function resetDatabase(): Promise<void> {
-  const name = dbName(TEST_DB_URL);
-  if (!name.endsWith("_test")) {
-    throw new Error(`resetDatabase ditolak: ${name} bukan database test (harus berakhiran _test)`);
-  }
+  assertTestDbUrl(TEST_DB_URL);
   await withClient(async (c) => {
     await c.query("DROP SCHEMA public CASCADE; CREATE SCHEMA public;");
   });

@@ -135,6 +135,33 @@ describe("prisma brand scoping", () => {
     assert.equal(rows.length, 0);
   });
 
+  it("update/updateMany/upsert.update tidak bisa memindahkan baris B ke brand lain", async () => {
+    const p = () => db.prismaClient();
+    const brandOf = async (id: string) => (await db.basePrisma().customer.findUniqueOrThrow({ where: { id } })).brandId;
+    const own = await asBrand(brandB, () => p().customer.create({ data: db.withBrand({ name: "own-b" }) }));
+    await asBrand(brandB, () => p().customer.update({ where: { id: own.id }, data: { brandId: defaultBrandId } }));
+    assert.equal(await brandOf(own.id), brandB);
+    await asBrand(brandB, () =>
+      p().customer.update({ where: { id: own.id }, data: { brand: { connect: { id: defaultBrandId } } } }),
+    );
+    assert.equal(await brandOf(own.id), brandB);
+    const res = await asBrand(brandB, () =>
+      p().customer.updateMany({ where: { id: own.id }, data: { brandId: defaultBrandId, name: "own-b-many" } }),
+    );
+    assert.equal(res.count, 1);
+    assert.equal(await brandOf(own.id), brandB);
+    await asBrand(brandB, () =>
+      p().customer.upsert({
+        where: { id: own.id },
+        create: db.withBrand({ name: "unused" }),
+        update: { brandId: defaultBrandId, name: "own-b-upserted" },
+      }),
+    );
+    const after = await db.basePrisma().customer.findUniqueOrThrow({ where: { id: own.id } });
+    assert.equal(after.brandId, brandB);
+    assert.equal(after.name, "own-b-upserted");
+  });
+
   it("deleteMany di konteks B tidak menghapus customer brand default", async () => {
     const before = await db.basePrisma().customer.count({ where: { brandId: defaultBrandId } });
     await asBrand(brandB, () => db.prismaClient().customer.deleteMany({}));

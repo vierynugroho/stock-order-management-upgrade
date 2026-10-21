@@ -61,6 +61,12 @@ function forceBrandOnCreate(model: string, data: Data, brandId: string): Data {
 	return checked ? { ...rest, brand: { connect: { id: brandId } } } : { ...rest, brandId };
 }
 
+function stripBrand(data: Data | undefined): Data | undefined {
+	if (!data) return data;
+	const { brand: _brand, brandId: _brandId, ...rest } = data;
+	return rest;
+}
+
 /** Tambahkan filter relasi ke AND tanpa menimpa filter milik pemanggil (aman juga untuk where unik). */
 function appendAnd(where: Data | undefined, filter: Data): Data {
 	const w = where ?? {};
@@ -80,7 +86,15 @@ function scopeArgs(model: string, operation: string, args: Data, brandId: string
 
 	if (isBrandModel) {
 		if (operation === "create") next.data = forceBrandOnCreate(model, next.data as Data, brandId);
-		if (operation === "upsert") next.create = forceBrandOnCreate(model, next.create as Data, brandId);
+		if (operation === "upsert") {
+			next.create = forceBrandOnCreate(model, next.create as Data, brandId);
+			next.update = stripBrand(next.update as Data);
+		}
+		// Baris tidak boleh dipindah ke brand lain lewat data update: buang brand/brandId secara diam-diam,
+		// konsisten dengan create yang memaksa brand aktif.
+		if (operation === "update" || operation === "updateMany" || operation === "updateManyAndReturn") {
+			next.data = stripBrand(next.data as Data);
+		}
 		if (operation === "createMany" || operation === "createManyAndReturn") {
 			const data = next.data as Data | Data[];
 			// createMany hanya menerima input "unchecked", jadi cukup paksa brandId per elemen.

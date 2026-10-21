@@ -144,6 +144,7 @@ model UserBrandRole {
   role  Role  @relation(fields: [roleId], references: [id])
 
   @@unique([userId, brandId])
+  @@index([brandId])
   @@map("user_brand_roles")
 }
 

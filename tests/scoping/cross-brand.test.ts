@@ -188,6 +188,11 @@ describe("isolasi lintas brand", () => {
       "receipts/[orderId]/route.ts": { GET: "receipt.view" },
       "shop/route.ts": { GET: "shop.manage", POST: "shop.manage", PATCH: "shop.manage" },
       "shipping-cost/calculate/route.ts": { GET: "shipping-cost.calculate" },
+      "permissions/route.ts": { GET: "role.manage" },
+      "roles/route.ts": { GET: "role.manage", POST: "role.manage" },
+      "roles/[id]/route.ts": { GET: "role.manage", PUT: "role.manage", DELETE: "role.manage" },
+      "members/route.ts": { GET: "user.invite", POST: "user.invite" },
+      "members/[userId]/route.ts": { PUT: "user.invite", DELETE: "user.invite" },
     };
     for (const x of ["expenses", "orders", "payments-transactions", "products-sold", "products", "transactions"]) {
       expected[`reports/${x}/route.ts`] = { GET: `report.${x}.view` };

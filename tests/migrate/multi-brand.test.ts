@@ -1,4 +1,4 @@
-// Test migrasi multi-brand (006–010): skema akhir = schema.prisma, backfill brand default dari data lama,
+// Test migrasi multi-brand (006–011): skema akhir = schema.prisma, backfill brand default dari data lama,
 // idempoten bila dijalankan ulang, FK brand_id RESTRICT, index query per brand, dan katalog permission identik dengan
 // server/rbac/catalog.ts.
 import assert from "node:assert/strict";
@@ -63,8 +63,8 @@ async function migrateLegacyOnly(c: pg.Client) {
   }
 }
 
-describe("migrasi multi-brand 006–010", () => {
-  it("fresh: 001–010 menghasilkan skema = schema.prisma (selain DEFAULT transisi brand_id)", async () => {
+describe("migrasi multi-brand 006–011", () => {
+  it("fresh: 001–011 menghasilkan skema = schema.prisma (selain DEFAULT transisi brand_id)", async () => {
     await migrateTestDb();
     // sql_migrations adalah tabel milik runner, bukan bagian schema.prisma.
     await withClient((c) => c.query("DROP TABLE sql_migrations"));
@@ -114,7 +114,7 @@ describe("migrasi multi-brand 006–010", () => {
     });
   });
 
-  it("010: index query per brand ada (termasuk trigram GIN customers)", async () => {
+  it("010–011: index query per brand ada (termasuk trigram GIN customers, user_brand_roles.brand_id)", async () => {
     await migrateTestDb();
     await withClient(async (c) => {
       const { rows } = await c.query("SELECT indexname, indexdef FROM pg_indexes WHERE schemaname = 'public'");
@@ -128,12 +128,14 @@ describe("migrasi multi-brand 006–010", () => {
         "products_brand_id_created_at_idx",
         "expenses_brand_id_created_at_idx",
         "role_permissions_permission_id_idx",
+        "user_brand_roles_brand_id_idx",
       ]) {
         assert.ok(defs.has(name), name);
       }
       assert.match(defs.get("customers_name_email_phone_number_address_idx") ?? "", /USING gin .*gin_trgm_ops/);
       // Dijalankan ulang tanpa error (IF NOT EXISTS).
       await c.query(sqlFile("010_brand_query_indexes.sql"));
+      await c.query(sqlFile("011_user_brand_roles_brand_index.sql"));
     });
   });
 
@@ -177,6 +179,7 @@ describe("migrasi multi-brand 006–010", () => {
         "008_brand_id_not_null.sql",
         "009_brand_fk_restrict.sql",
         "010_brand_query_indexes.sql",
+        "011_user_brand_roles_brand_index.sql",
       ]);
 
       const brand = await defaultBrand(c);

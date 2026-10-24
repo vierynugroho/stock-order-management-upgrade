@@ -2,6 +2,7 @@ import { scalarOnly } from "@/server/http/sanitize";
 import { URLSearchParams } from "node:url";
 import { ServiceResponse } from "@/server/common/models/serviceResponse";
 import { exportData } from "@/server/common/utils/dataExporter";
+import { buildCreatedAtRange, parseListPaging, stableOrderBy } from "@/server/common/utils/listQuery";
 import { importData } from "@/server/common/utils/dataImporter";
 import { prismaClient, withBrand } from "@/server/config/prisma";
 import { StatusCodes } from "http-status-codes";
@@ -35,53 +36,12 @@ export class CustomerService {
         year,
         week,
       } = reqQuery;
-      const page = Number(rawPage) || 1;
-      const limit = Number(rawLimit) || 10;
-      const skip = (page - 1) * limit;
+      const { page, limit, skip } = parseListPaging(rawPage, rawLimit);
       const query: Prisma.CustomerFindManyArgs = {};
-      const sortableFields = ["createdAt", "name", "email"];
 
-      const createdAt: { gte?: Date; lte?: Date; lt?: Date } = {};
-
-      if (startDate && endDate) {
-        createdAt.gte = new Date(`${startDate}T00:00:00`);
-        createdAt.lte = new Date(`${endDate}T23:59:59`);
-      }
-
-      if (month) {
-        const monthNumber = Number.parseInt(month, 10);
-        const yearNumber = year
-          ? Number.parseInt(year, 10)
-          : new Date().getFullYear();
-
-        createdAt.gte = new Date(yearNumber, monthNumber - 1, 1);
-        createdAt.lte = new Date(yearNumber, monthNumber, 0, 23, 59, 59);
-      }
-
-      if (year && !month && !week) {
-        const yearNumber = Number.parseInt(year, 10);
-
-        createdAt.gte = new Date(yearNumber, 0, 1);
-        createdAt.lt = new Date(yearNumber + 1, 0, 1);
-      }
-
-      if (week) {
-        const weekNumber = Number.parseInt(week, 10);
-        const yearNumber = year
-          ? Number.parseInt(year, 10)
-          : new Date().getFullYear();
-
-        const janFirst = new Date(yearNumber, 0, 1);
-        const daysToAdd = (weekNumber - 1) * 7;
-
-        const weekStart = new Date(janFirst);
-        weekStart.setDate(janFirst.getDate() + daysToAdd);
-
-        const weekEnd = new Date(weekStart);
-        weekEnd.setDate(weekStart.getDate() + 6);
-
-        createdAt.gte = weekStart;
-        createdAt.lte = new Date(weekEnd.setHours(23, 59, 59));
+      const createdAt = buildCreatedAtRange({ startDate, endDate, month, year, week });
+      if (createdAt) {
+        query.where = { ...query.where, createdAt };
       }
 
       // TODO:: filter berdasarkan nama alamat no hp
@@ -111,15 +71,8 @@ export class CustomerService {
         };
       }
 
-      if (sort && sortableFields.includes(sort)) {
-        query.orderBy = {
-          [sort]: order,
-        };
-      } else {
-        query.orderBy = {
-          createdAt: "desc",
-        };
-      }
+      // Urutan selalu diberi tie-breaker id agar skip/take stabil (mis. data hasil import).
+      query.orderBy = stableOrderBy(sort, order, ["createdAt", "name", "email"]);
 
       const [customers, total] = await Promise.all([
         prismaClient().customer.findMany({

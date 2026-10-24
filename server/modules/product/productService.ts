@@ -5,6 +5,7 @@ import type { ProductTypeEnum } from "@/server/common/enums/product/productTypeE
 import { ServiceResponse } from "@/server/common/models/serviceResponse";
 import { generateBarcode } from "@/server/common/utils/bwipService";
 import { exportData } from "@/server/common/utils/dataExporter";
+import { buildCreatedAtRange, parseListPaging, stableOrderBy } from "@/server/common/utils/listQuery";
 import { importData } from "@/server/common/utils/dataImporter";
 import { env } from "@/server/common/utils/envConfig";
 import { prismaClient, withBrandConnect } from "@/server/config/prisma";
@@ -86,64 +87,14 @@ class ProductService {
         search,
         year,
       } = query;
-      const page = Number(rawPage) || 1;
-      const limit = Number(rawLimit) || 10;
-      const skip = (page - 1) * limit;
+      const { page, limit, skip } = parseListPaging(rawPage, rawLimit);
       const queryArgs: Prisma.ProductFindManyArgs = {};
-      const sortableFields = ["createdAt", "name", "email"];
-      console.log(query.search);
+      // Field yang boleh dipakai `sort`; urutan selalu diberi tie-breaker id (skip/take stabil).
+      const orderBy = stableOrderBy(sort, order, ["createdAt", "updatedAt", "name"]);
 
-      if (sort && sortableFields.includes(sort)) {
-        queryArgs.orderBy = {
-          [sort]: order,
-        };
-      } else {
-        queryArgs.orderBy = {
-          createdAt: "asc",
-        };
-      }
-
-      const createdAt: { gte?: Date; lte?: Date; lt?: Date } = {};
-
-      if (startDate && endDate) {
-        createdAt.gte = new Date(`${startDate}T00:00:00`);
-        createdAt.lte = new Date(`${endDate}T23:59:59`);
-      }
-
-      if (month) {
-        const monthNumber = Number.parseInt(month, 10);
-        const yearNumber = year
-          ? Number.parseInt(year, 10)
-          : new Date().getFullYear();
-
-        createdAt.gte = new Date(yearNumber, monthNumber - 1, 1);
-        createdAt.lte = new Date(yearNumber, monthNumber, 0, 23, 59, 59);
-      }
-
-      if (year && !month && !week) {
-        const yearNumber = Number.parseInt(year, 10);
-
-        createdAt.gte = new Date(yearNumber, 0, 1);
-        createdAt.lt = new Date(yearNumber + 1, 0, 1);
-      }
-
-      if (week) {
-        const weekNumber = Number.parseInt(week, 10);
-        const yearNumber = year
-          ? Number.parseInt(year, 10)
-          : new Date().getFullYear();
-
-        const janFirst = new Date(yearNumber, 0, 1);
-        const daysToAdd = (weekNumber - 1) * 7;
-
-        const weekStart = new Date(janFirst);
-        weekStart.setDate(janFirst.getDate() + daysToAdd);
-
-        const weekEnd = new Date(weekStart);
-        weekEnd.setDate(weekStart.getDate() + 6);
-
-        createdAt.gte = weekStart;
-        createdAt.lte = new Date(weekEnd.setHours(23, 59, 59));
+      const createdAt = buildCreatedAtRange({ startDate, endDate, month, year, week });
+      if (createdAt) {
+        queryArgs.where = { ...queryArgs.where, createdAt };
       }
 
       const searchTerms = search
@@ -151,8 +102,8 @@ class ProductService {
         .toLowerCase()
         .split(/\s+/)
         .filter((term) => term.length > 0);
-      // biome-ignore lint/style/noNonNullAssertion: <explanation>
-      if (searchTerms!.length > 0) {
+      // `search` opsional: tanpa parameter ini daftar tidak boleh error.
+      if (searchTerms && searchTerms.length > 0) {
         const searchConditions = searchTerms?.map((term) => ({
           OR: [
             {
@@ -274,9 +225,7 @@ class ProductService {
           ...queryArgs,
           skip,
           take: limit,
-          orderBy: {
-            createdAt: "desc", // Mengurutkan berdasarkan data terbaru (descending)
-          },
+          orderBy,
           include: {
             category: true,
             productVariants: {
@@ -295,14 +244,19 @@ class ProductService {
       const newProduct = products.flatMap((prod: any) =>
         // biome-ignore lint/suspicious/noExplicitAny: <explanation>
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        prod.productVariants.map((variant: any) => {
-          const { productVariants, ...restProduct } = prod;
-          return {
-            product: restProduct,
-            variant: productVariants,
-            price: variant.productPrices[0],
-          };
-        }),
+        prod.productVariants.length === 0
+          ? // Produk tanpa varian tetap tampil (satu baris) agar halaman tidak kosong/pendek
+            // padahal produk itu dihitung di totalItems, dan tetap bisa diedit.
+            [{ product: { ...prod, productVariants: undefined }, variant: [], price: null }]
+          : // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            prod.productVariants.map((variant: any) => {
+              const { productVariants, ...restProduct } = prod;
+              return {
+                product: restProduct,
+                variant: productVariants,
+                price: variant.productPrices[0],
+              };
+            }),
       );
 
       const response: PaginatedResponse<Product> = {

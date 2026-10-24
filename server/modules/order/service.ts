@@ -1,4 +1,5 @@
 import { ServiceResponse } from "@/server/common/models/serviceResponse";
+import { MAX_LIST_LIMIT } from "@/server/common/utils/listQuery";
 import type { OrderWithRelations } from "@/server/common/types/orderExport";
 import { exportData } from "@/server/common/utils/dataExporter";
 import { importData } from "@/server/common/utils/dataImporter";
@@ -119,8 +120,8 @@ class OrderService {
           ? queryParams.limit
           : 20;
 
-      const MAX_LIMIT = 200;
-      const limit = Math.min(limitRaw, MAX_LIMIT);
+      // Batas sama dengan products/customers (nilai lebih besar di-clamp).
+      const limit = Math.min(limitRaw, MAX_LIST_LIMIT);
 
       // page-based fallback (untuk FE lama)
       const skip = (page - 1) * limit;

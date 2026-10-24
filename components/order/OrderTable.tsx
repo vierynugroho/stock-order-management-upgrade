@@ -11,11 +11,10 @@ import {
   Eye,
   Edit,
   Trash2,
-  ChevronLeft,
-  ChevronRight,
 } from "lucide-react";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import type { Order } from "@/types";
+import { Pagination } from "@/components/shared/Pagination";
 
 //   Toolbar
 interface TableToolbarProps {
@@ -275,68 +274,6 @@ const OrderCard = memo(function OrderCard({
 
 export default OrderCard;
 
-//   Pagination
-interface PaginationProps {
-  currentPage: number;
-  totalPages: number;
-  startIndex: number;
-  endIndex: number;
-  totalItems: number;
-  onPageChange: (page: number) => void;
-  hasNext?: boolean;
-  hasPrev?: boolean;
-}
-
-const Pagination = memo(function Pagination({
-  currentPage,
-  totalPages,
-  startIndex,
-  endIndex,
-  totalItems,
-  onPageChange,
-  hasNext,
-  hasPrev,
-}: PaginationProps) {
-  const prevDisabled = typeof hasPrev === "boolean" ? !hasPrev : currentPage === 1;
-  const nextDisabled = typeof hasNext === "boolean" ? !hasNext : currentPage === totalPages;
-
-  return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between p-4 border-t bg-muted/20">
-      <p className="text-sm text-muted-foreground">
-        Menampilkan{" "}
-        <span className="font-semibold text-foreground">
-          {startIndex + 1} – {Math.min(endIndex, totalItems)}
-        </span>{" "}
-        dari <span className="font-semibold">{totalItems}</span> order
-      </p>
-
-      <div className="flex items-center gap-1">
-        <Button
-          variant="outline"
-          size="icon"
-          onClick={() => onPageChange(currentPage - 1)}
-          disabled={prevDisabled}
-        >
-          <ChevronLeft className="h-4 w-4" />
-        </Button>
-
-        <span className="px-3 text-sm font-medium">
-          {currentPage} / {totalPages}
-        </span>
-
-        <Button
-          variant="outline"
-          size="icon"
-          onClick={() => onPageChange(currentPage + 1)}
-          disabled={nextDisabled}
-        >
-          <ChevronRight className="h-4 w-4" />
-        </Button>
-      </div>
-    </div>
-  );
-});
-
 //Main Component
 interface OrderTableProps {
   orders: Order[];
@@ -345,16 +282,13 @@ interface OrderTableProps {
   onView: (order: Order) => void;
   onPrint: (orderIds: string[]) => void;
   onCancel?: (orderId: string) => void;
-  // Cursor-based pagination props (optional, for server-side pagination)
-  serverPagination?: {
-    currentPage: number;
-    totalPages: number;
-    totalItems: number;
-    itemsPerPage: number;
-    hasNext: boolean;
-    hasPrev: boolean;
-    onPageChange: (page: number) => void;
-  };
+  // Pagination server (mode page/limit); `orders` = isi halaman aktif.
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (pageSize: number) => void;
+  isFetching?: boolean;
 }
 
 export function OrderTable({
@@ -364,38 +298,15 @@ export function OrderTable({
   onView,
   onPrint,
   onCancel,
-  serverPagination,
+  page,
+  pageSize,
+  totalItems,
+  onPageChange,
+  onPageSizeChange,
+  isFetching,
 }: OrderTableProps) {
+  // Pilihan cetak sengaja dipertahankan lintas halaman (bisa memilih order dari beberapa halaman).
   const [selectedOrders, setSelectedOrders] = useState<string[]>([]);
-
-
-  const [clientPage, setClientPage] = useState(1);
-  const clientItemsPerPage = 10;
-
-  const useServerPagination = !!serverPagination;
-  const displayOrders = useServerPagination
-    ? orders
-    : orders.slice((clientPage - 1) * clientItemsPerPage, clientPage * clientItemsPerPage);
-
-  const paginationProps = useServerPagination
-    ? {
-        currentPage: serverPagination.currentPage,
-        totalPages: serverPagination.totalPages,
-        startIndex: (serverPagination.currentPage - 1) * serverPagination.itemsPerPage,
-        endIndex: (serverPagination.currentPage - 1) * serverPagination.itemsPerPage + orders.length,
-        totalItems: serverPagination.totalItems,
-        onPageChange: serverPagination.onPageChange,
-        hasNext: serverPagination.hasNext,
-        hasPrev: serverPagination.hasPrev,
-      }
-    : {
-        currentPage: clientPage,
-        totalPages: Math.ceil(orders.length / clientItemsPerPage),
-        startIndex: (clientPage - 1) * clientItemsPerPage,
-        endIndex: clientPage * clientItemsPerPage,
-        totalItems: orders.length,
-        onPageChange: setClientPage,
-      };
 
   const toggleSelectOrder = useCallback((orderId: string) => {
     setSelectedOrders((prev) =>
@@ -413,7 +324,7 @@ export function OrderTable({
       />
 
       <div className="space-y-3">
-        {displayOrders.length === 0 ? (
+        {orders.length === 0 ? (
           <Card className="p-12 text-center">
             <Search className="h-10 w-10 mx-auto text-muted-foreground mb-3" />
             <p className="font-semibold">Tidak ada order</p>
@@ -422,7 +333,7 @@ export function OrderTable({
             </p>
           </Card>
         ) : (
-          displayOrders.map((order, index) => (
+          orders.map((order, index) => (
             <OrderCard
               key={order.id}
               order={order}
@@ -439,8 +350,19 @@ export function OrderTable({
         )}
       </div>
 
-      {(useServerPagination ? serverPagination.totalItems > 0 : orders.length > 0) && (
-        <Pagination {...paginationProps} />
+      {totalItems > 0 && (
+        <Card className="overflow-hidden p-0">
+          <Pagination
+            page={page}
+            pageSize={pageSize}
+            totalItems={totalItems}
+            onPageChange={onPageChange}
+            onPageSizeChange={onPageSizeChange}
+            itemLabel="order"
+            isFetching={isFetching}
+            className="border-t-0"
+          />
+        </Card>
       )}
     </div>
   );

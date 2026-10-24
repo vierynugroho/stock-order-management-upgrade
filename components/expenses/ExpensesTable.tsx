@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, memo, useCallback, useMemo } from "react";
+import { useState, memo, useCallback, useEffect, useMemo } from "react";
 import { Button, IconButton } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
@@ -11,8 +11,6 @@ import {
   Trash2,
   Eye,
   Calendar,
-  ChevronLeft,
-  ChevronRight,
   Wallet,
   Receipt,
   Download,
@@ -27,6 +25,9 @@ import { useToast } from "@/hooks/use-toast";
 import { getApiErrorMessage } from "@/lib/utils";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { ExpenseExportDialog } from "@/components/expenses/ExpenseExportDialog";
+import { Pagination } from "@/components/shared/Pagination";
+import { getTotalPages, paginate } from "@/lib/pagination";
+import { usePageSize } from "@/hooks/usePageSize";
 
 interface ExpenseTableProps {
   expenses: Expense[];
@@ -325,88 +326,6 @@ const ExpenseMobileCard = memo(function ExpenseMobileCard({
   );
 });
 
-interface PaginationProps {
-  currentPage: number;
-  totalPages: number;
-  startIndex: number;
-  endIndex: number;
-  totalItems: number;
-  onPageChange: (page: number) => void;
-}
-
-const Pagination = memo(function Pagination({
-  currentPage,
-  totalPages,
-  startIndex,
-  endIndex,
-  totalItems,
-  onPageChange,
-}: PaginationProps) {
-  const getPageNumbers = () => {
-    const pages: (number | string)[] = [];
-    if (totalPages <= 7) {
-      for (let i = 1; i <= totalPages; i++) pages.push(i);
-    } else {
-      if (currentPage <= 3) {
-        pages.push(1, 2, 3, 4, "...", totalPages);
-      } else if (currentPage >= totalPages - 2) {
-        pages.push(1, "...", totalPages - 3, totalPages - 2, totalPages - 1, totalPages);
-      } else {
-        pages.push(1, "...", currentPage - 1, currentPage, currentPage + 1, "...", totalPages);
-      }
-    }
-    return pages;
-  };
-
-  return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between p-4 border-t bg-muted/20">
-      <p className="text-sm text-muted-foreground">
-        Menampilkan{" "}
-        <span className="font-semibold text-foreground">
-          {startIndex + 1} - {Math.min(endIndex, totalItems)}
-        </span>{" "}
-        dari <span className="font-semibold text-foreground">{totalItems}</span>{" "}
-        pengeluaran
-      </p>
-      <div className="flex items-center gap-1">
-        <Button
-          variant="outline"
-          size="icon"
-          className="h-8 w-8"
-          onClick={() => onPageChange(currentPage - 1)}
-          disabled={currentPage === 1}
-        >
-          <ChevronLeft className="h-4 w-4" />
-        </Button>
-        {getPageNumbers().map((page, idx) => (
-          typeof page === "number" ? (
-            <Button
-              key={idx}
-              variant={page === currentPage ? "default" : "ghost"}
-              size="sm"
-              className="h-8 w-8 p-0"
-              onClick={() => onPageChange(page)}
-            >
-              {page}
-            </Button>
-          ) : (
-            <span key={idx} className="px-2 text-muted-foreground">...</span>
-          )
-        ))}
-        <Button
-          variant="outline"
-          size="icon"
-          className="h-8 w-8"
-          onClick={() => onPageChange(currentPage + 1)}
-          disabled={currentPage === totalPages}
-        >
-          <ChevronRight className="h-4 w-4" />
-        </Button>
-      </div>
-    </div>
-  );
-});
-
 // Helper function to filter by period
 function filterByPeriod(expenses: Expense[], period: string): Expense[] {
   if (period === "all") return expenses;
@@ -448,7 +367,8 @@ export function ExpenseTable({
   const [searchQuery, setSearchQuery] = useState("");
   const [filterPeriod, setFilterPeriod] = useState("all");
   const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 10;
+  // Endpoint expenses tidak berpaginasi → pagination tetap di client.
+  const [pageSize, setPageSize] = usePageSize("expenses");
 
   const periodFilteredExpenses = useMemo(() => {
     return filterByPeriod(expenses, filterPeriod);
@@ -467,14 +387,25 @@ export function ExpenseTable({
     });
   }, [periodFilteredExpenses, searchQuery]);
 
-  const totalPages = Math.ceil(filteredExpenses.length / itemsPerPage);
-  const startIndex = (currentPage - 1) * itemsPerPage;
-  const endIndex = startIndex + itemsPerPage;
-  const paginatedExpenses = filteredExpenses.slice(startIndex, endIndex);
+  const totalPages = getTotalPages(filteredExpenses.length, pageSize);
+  const paginatedExpenses = paginate(filteredExpenses, currentPage, pageSize);
+
+  // Data berkurang (mis. setelah hapus) → clamp ke halaman terakhir yang ada.
+  useEffect(() => {
+    if (currentPage > totalPages) setCurrentPage(totalPages);
+  }, [currentPage, totalPages]);
 
   const handlePageChange = useCallback((page: number) => {
     setCurrentPage(page);
   }, []);
+
+  const handlePageSizeChange = useCallback(
+    (size: number) => {
+      setPageSize(size);
+      setCurrentPage(1);
+    },
+    [setPageSize]
+  );
 
   const handleFilterChange = useCallback((value: string) => {
     setFilterPeriod(value);
@@ -605,12 +536,12 @@ export function ExpenseTable({
 
         {filteredExpenses.length > 0 && (
           <Pagination
-            currentPage={currentPage}
-            totalPages={totalPages}
-            startIndex={startIndex}
-            endIndex={endIndex}
+            page={currentPage}
+            pageSize={pageSize}
             totalItems={filteredExpenses.length}
             onPageChange={handlePageChange}
+            onPageSizeChange={handlePageSizeChange}
+            itemLabel="pengeluaran"
           />
         )}
       </Card>

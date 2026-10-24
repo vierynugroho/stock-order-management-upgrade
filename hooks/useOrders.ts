@@ -1,5 +1,5 @@
 // hooks/useOrders.ts
-import { useQuery, useMutation, useQueryClient, useQueries } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient, useQueries, keepPreviousData } from "@tanstack/react-query";
 import * as orderService from "@/lib/services/order.service";
 import type { OrderQueryParams, OrderCreatePayload, ApiOrder, ExportFilterParams } from "@/types/api";
 import { Order } from "@/types";
@@ -25,6 +25,8 @@ export function useOrdersPaginated(params?: OrderQueryParams) {
     return useQuery({
         queryKey: [...orderKeys.lists(), "paginated", params] as const,
         queryFn: () => orderService.fetchOrdersPaginated(params),
+        // Halaman sebelumnya tetap tampil selama halaman baru dimuat (tabel tidak berkedip).
+        placeholderData: keepPreviousData,
     });
 }
 

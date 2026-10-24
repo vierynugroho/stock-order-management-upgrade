@@ -69,9 +69,9 @@ export default function ExpensePage() {
           </h1>
           <p className="page-description">
             Kelola semua data pengeluaran Anda
-            {expenseData?.totalData && (
+            {(expenseData?.totalData ?? 0) > 0 && (
               <span className="ml-2 text-xs text-muted-foreground">
-                ({expenseData.totalData} total data)
+                ({expenseData?.totalData} total data)
               </span>
             )}
           </p>

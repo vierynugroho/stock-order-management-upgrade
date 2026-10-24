@@ -6,7 +6,7 @@ import { OrderFilters } from "@/components/order/OrderFilters";
 import { OrderExportDialog } from "@/components/order/OrderExportDialog";
 import { Plus, ShoppingCart, Download } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, useMemo, useCallback, useEffect, useRef } from "react";
+import { useState, useMemo, useCallback, useEffect } from "react";
 import { useDeleteOrder, useCancelOrder, useExportOrders } from "@/hooks/useOrders";
 import { useOrdersPaginated } from "@/hooks/useOrders";
 import { useSalesChannels } from "@/hooks/useSalesChannels";
@@ -19,8 +19,8 @@ import type { Order } from "@/types";
 import type { OrderQueryParams } from "@/types/api";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { ErrorState } from "@/components/shared/ErrorState";
-
-const ITEMS_PER_PAGE = 20;
+import { getTotalPages } from "@/lib/pagination";
+import { usePageSize } from "@/hooks/usePageSize";
 
 export default function OrderPage() {
   const router = useRouter();
@@ -29,22 +29,16 @@ export default function OrderPage() {
   const [filters, setFilters] = useState<OrderQueryParams>({});
   const [isExportDialogOpen, setIsExportDialogOpen] = useState(false);
 
-  const [currentPage, setCurrentPage] = useState(1);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [hasNext, setHasNext] = useState(false);
-  const [cursorHistory, setCursorHistory] = useState<(string | null)[]>([null]);
-  const [totalItems, setTotalItems] = useState(0);
-
-  const currentCursor = cursorHistory[currentPage - 1] ?? null;
+  // Mode page (skip/limit) dari backend: bisa lompat ke halaman mana pun, tidak seperti mode cursor.
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = usePageSize("orders");
 
   const queryParams = useMemo(() => {
     const params: OrderQueryParams = {
       ...filters,
-      limit: ITEMS_PER_PAGE,
+      page,
+      limit: pageSize,
     };
-    if (currentCursor) {
-      params.cursor = currentCursor;
-    }
     Object.keys(params).forEach((key) => {
       const value = params[key as keyof OrderQueryParams];
       if (value === "" || value === undefined || value === null) {
@@ -52,39 +46,39 @@ export default function OrderPage() {
       }
     });
     return params;
-  }, [filters, currentCursor]);
+  }, [filters, page, pageSize]);
 
   const {
     data: paginatedResult,
     isLoading,
     isError,
+    isFetching,
+    isPlaceholderData,
     refetch,
   } = useOrdersPaginated(queryParams);
 
   const apiOrders = paginatedResult?.data ?? [];
-  const meta = useMemo(() => paginatedResult?.meta ?? {}, [paginatedResult?.meta]);
+  const totalItems = paginatedResult?.meta?.totalItems ?? apiOrders.length;
 
+  // Filter / jumlah per halaman berubah → kembali ke halaman 1.
+  const handleFiltersChange = useCallback((next: OrderQueryParams) => {
+    setFilters(next);
+    setPage(1);
+  }, []);
+  const handlePageSizeChange = useCallback(
+    (size: number) => {
+      setPageSize(size);
+      setPage(1);
+    },
+    [setPageSize]
+  );
+
+  // Data berkurang (mis. setelah hapus) → clamp ke halaman terakhir yang ada.
   useEffect(() => {
-    const nc = meta.nextCursor ?? null;
-    setNextCursor(nc);
-    setHasNext(Boolean(nc) && apiOrders.length > 0);
-
-    if (typeof meta.totalItems === "number") {
-      setTotalItems(meta.totalItems);
-    }
-  }, [meta, apiOrders.length]);
-
-  const filtersRef = useRef(filters);
-  useEffect(() => {
-    if (filtersRef.current !== filters) {
-      filtersRef.current = filters;
-      setCurrentPage(1);
-      setCursorHistory([null]);
-      setNextCursor(null);
-      setHasNext(false);
-      setTotalItems(0);
-    }
-  }, [filters]);
+    if (!paginatedResult || isPlaceholderData) return;
+    const lastPage = getTotalPages(totalItems, pageSize);
+    if (page > lastPage) setPage(lastPage);
+  }, [paginatedResult, isPlaceholderData, totalItems, page, pageSize]);
 
   const { data: salesChannels = [], isLoading: isLoadingSalesChannels } = useSalesChannels();
   const { data: paymentMethods = [], isLoading: isLoadingPaymentMethods } = usePaymentMethods();
@@ -97,36 +91,6 @@ export default function OrderPage() {
   const exportMutation = useExportOrders();
 
   const orders: Order[] = mapApiOrdersToOrders(apiOrders);
-  const totalPages = totalItems > 0
-    ? Math.ceil(totalItems / ITEMS_PER_PAGE)
-    : currentPage + (hasNext ? 1 : 0);
-
-  const handlePageChange = useCallback((page: number) => {
-    if (isLoading) return;
-    if (page < 1) return;
-
-    if (page === 1) {
-      setCursorHistory([null]);
-      setCurrentPage(1);
-      return;
-    }
-
-    if (page < currentPage) {
-      setCurrentPage(page);
-      return;
-    }
-
-    if (page === currentPage + 1) {
-      if (!hasNext || !nextCursor) return;
-      setCursorHistory((prev) => {
-        const copy = [...prev];
-        copy[page - 1] = nextCursor;
-        return copy;
-      });
-      setCurrentPage(page);
-      return;
-    }
-  }, [isLoading, currentPage, hasNext, nextCursor]);
 
   const handleExportClick = () => {
     setIsExportDialogOpen(true);
@@ -249,7 +213,7 @@ export default function OrderPage() {
 
       <OrderFilters
         filters={filters}
-        onFiltersChange={setFilters}
+        onFiltersChange={handleFiltersChange}
         salesChannels={salesChannels}
         paymentMethods={paymentMethods}
         customers={customers}
@@ -258,23 +222,14 @@ export default function OrderPage() {
 
       <div className="flex items-center justify-between">
         <p className="text-sm text-muted-foreground">
-          {totalItems > 0 ? (
-            <>
-              Menampilkan <span className="font-semibold text-foreground">{orders.length}</span> dari{" "}
-              <span className="font-semibold text-foreground">{totalItems}</span> order
-            </>
-          ) : (
-            <>
-              Menampilkan <span className="font-semibold text-foreground">{orders.length}</span> order
-            </>
-          )}
+          Total <span className="font-semibold text-foreground">{totalItems.toLocaleString("id-ID")}</span> order
           {Object.keys(filters).length > 0 && " (dengan filter)"}
         </p>
         {Object.keys(filters).length > 0 && (
           <Button
             variant="ghost"
             size="sm"
-            onClick={() => setFilters({})}
+            onClick={() => handleFiltersChange({})}
             className="text-muted-foreground hover:text-foreground"
           >
             Reset filter
@@ -289,15 +244,12 @@ export default function OrderPage() {
         onView={handleView}
         onPrint={handlePrint}
         onCancel={handleCancel}
-        serverPagination={{
-          currentPage,
-          totalPages,
-          totalItems: totalItems || orders.length,
-          itemsPerPage: ITEMS_PER_PAGE,
-          hasNext,
-          hasPrev: currentPage > 1,
-          onPageChange: handlePageChange,
-        }}
+        page={page}
+        pageSize={pageSize}
+        totalItems={totalItems}
+        onPageChange={setPage}
+        onPageSizeChange={handlePageSizeChange}
+        isFetching={isFetching}
       />
 
       <OrderExportDialog

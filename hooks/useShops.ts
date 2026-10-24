@@ -6,10 +6,11 @@ export const shopKeys = {
   default: ["shop"] as const,
 };
 
-export function useShop() {
+export function useShop(enabled = true) {
   return useQuery({
     queryKey: shopKeys.default,
     queryFn: shopService.getDefaultShop,
+    enabled,
   });
 }
 

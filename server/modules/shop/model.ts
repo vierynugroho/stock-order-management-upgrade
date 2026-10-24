@@ -15,14 +15,22 @@ const brandingFields = {
 	secondaryDark: OptionalColorSchema,
 };
 
+// Field teks opsional: "" / null diterima (service menyimpan NULL = dikosongkan); tidak dikirim → tidak berubah. Nilai
+// tidak kosong tetap divalidasi (email, nomor telepon). createHandler hanya memvalidasi (body mentah yang diteruskan),
+// jadi konversi "" → null ada di service.
+const emptyToNull = <T extends z.ZodTypeAny>(schema: T) => z.union([z.literal(""), z.null(), schema]).optional();
+const OptionalTextSchema = emptyToNull(z.string());
+const OptionalEmailSchema = emptyToNull(z.string().email("Email tidak valid"));
+const OptionalPhoneSchema = emptyToNull(z.string().regex(/^\d+$/, "Nomor telepon harus berupa angka"));
+
 export const CreateShopSettingSchema = z.object({
 	body: z.object({
 		name: z.string().min(1, "Nama toko tidak boleh kosong"),
-		description: z.string().optional(),
-		email: z.string().email("Email tidak valid").optional(),
-		phoneNumber: z.string().regex(/^\d+$/, "Nomor telepon harus berupa angka").optional(),
-		address: z.string().optional(),
-		owner: z.string().optional(),
+		description: OptionalTextSchema,
+		email: OptionalEmailSchema,
+		phoneNumber: OptionalPhoneSchema,
+		address: OptionalTextSchema,
+		owner: OptionalTextSchema,
 		logo: LogoFieldSchema,
 		banner: z.any().optional().describe("File banner toko"),
 		...brandingFields,
@@ -32,11 +40,11 @@ export const CreateShopSettingSchema = z.object({
 export const UpdateShopSettingSchema = z.object({
 	body: z.object({
 		name: z.string().min(1, "Nama toko tidak boleh kosong").optional(),
-		description: z.string().optional(),
-		email: z.string().email("Email tidak valid").optional(),
-		phoneNumber: z.string().regex(/^\d+$/, "Nomor telepon harus berupa angka").optional(),
-		address: z.string().optional(),
-		owner: z.string().optional(),
+		description: OptionalTextSchema,
+		email: OptionalEmailSchema,
+		phoneNumber: OptionalPhoneSchema,
+		address: OptionalTextSchema,
+		owner: OptionalTextSchema,
 		logo: LogoFieldSchema,
 		banner: z.any().optional().describe("File banner toko"),
 		...brandingFields,

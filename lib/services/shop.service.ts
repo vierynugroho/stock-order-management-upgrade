@@ -6,9 +6,9 @@ export interface UpdateShopPayload {
   name?: string;
   phoneNumber?: string;
   address?: string;
-  description?: string;
-  email?: string;
-  owner?: string;
+  description?: string | null;
+  email?: string | null;
+  owner?: string | null;
   logo?: string | null;
   primaryLight?: string | null;
   secondaryLight?: string | null;

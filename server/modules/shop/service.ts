@@ -20,6 +20,9 @@ const brandingUpdate = (body: UpdateShopSettingType["body"]): BrandingUpdate => 
   return data;
 };
 
+/** "" → null (kosongkan); undefined (tidak dikirim) → tetap undefined (tidak berubah). */
+const textOrNull = (value: string | null | undefined) => (value === "" ? null : value);
+
 // Profil toko = baris Brand aktif (tabel shop_settings dibekukan). Bentuk respons sama dengan ShopSetting lama.
 const SHOP_FIELDS = {
   id: true,
@@ -79,11 +82,11 @@ class ShopService {
         where: { id: brandId },
         data: {
           name: updateData.name,
-          description: updateData.description,
-          email: updateData.email,
-          phoneNumber: updateData.phoneNumber,
-          address: updateData.address,
-          owner: updateData.owner,
+          description: textOrNull(updateData.description),
+          email: textOrNull(updateData.email),
+          phoneNumber: textOrNull(updateData.phoneNumber),
+          address: textOrNull(updateData.address),
+          owner: textOrNull(updateData.owner),
           banner: DEFAULT_IMAGE_URL,
           ...brandingUpdate(updateData),
         },

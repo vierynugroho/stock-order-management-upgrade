@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useBranding } from "@/hooks/useBranding";
 import { usePermissions } from "@/hooks/usePermissions";
+import { useShop } from "@/hooks/useShops";
 
 interface PrintBrandMarkProps {
   /** Ukuran kotak logo (px); teks pengganti memakai tinggi yang sama agar tata letak cetak tidak bergeser. */
@@ -45,4 +46,24 @@ export function PrintBrandMark({ width, height, className }: PrintBrandMarkProps
       <span style={{ fontSize: `${Math.max(9, Math.round(height / 3))}px` }}>{name}</span>
     </div>
   );
+}
+
+interface PrintShopInfoProps {
+  /** "summary" = deskripsi toko (fallback alamat); "address" = alamat (fallback deskripsi). */
+  kind: "summary" | "address";
+  className?: string;
+}
+
+/**
+ * Info toko brand aktif untuk template cetak, dari profil toko (`GET /shop`). Endpoint itu butuh `shop.manage`; tanpa
+ * izin / data kosong tidak menampilkan apa pun (data order tidak memuat info toko).
+ */
+export function PrintShopInfo({ kind, className }: PrintShopInfoProps) {
+  const { can, activeBrand } = usePermissions();
+  const { data: shop } = useShop(Boolean(activeBrand) && can("shop.manage"));
+  const description = shop?.description?.trim() ?? "";
+  const address = shop?.address?.trim() ?? "";
+  const text = kind === "summary" ? description || address : address || description;
+  if (!text) return null;
+  return <p className={className}>{text}</p>;
 }

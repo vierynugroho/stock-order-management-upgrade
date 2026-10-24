@@ -2,7 +2,7 @@ import { formatCurrency, formatDate } from "@/lib/utils";
 import { Order, PrintSetting } from "@/types";
 import Image from "next/image";
 import { BarcodeDisplay } from "@/components/print/BarcodeDisplay";
-import { PrintBrandMark } from "@/components/print/PrintBrandMark";
+import { PrintBrandMark, PrintShopInfo } from "@/components/print/PrintBrandMark";
 
 interface Props {
   order: Order;
@@ -26,9 +26,7 @@ export function ShippingLabel({ order, setting, adminName }: Props) {
               <PrintBrandMark width={140} height={74} />
             )}
             {setting.showShopInfo && (
-              <p className="text-[9px] text-gray-500 tracking-wide">
-                Toko perlengkapan di Blitar, Jawa Timur
-              </p>
+              <PrintShopInfo kind="summary" className="text-[9px] text-gray-500 tracking-wide" />
             )}
           </div>
 

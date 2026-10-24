@@ -1,7 +1,7 @@
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { Order, PrintSetting } from "@/types";
 import { BarcodeDisplay } from "@/components/print/BarcodeDisplay";
-import { PrintBrandMark } from "@/components/print/PrintBrandMark";
+import { PrintBrandMark, PrintShopInfo } from "@/components/print/PrintBrandMark";
 
 interface Props {
   order: Order;
@@ -23,9 +23,7 @@ export function InvoiceA4({ order, setting, adminName }: Props) {
               <PrintBrandMark width={140} height={75} />
             )}
             {setting.showShopInfo && (
-              <p className="text-[9px] text-gray-500 tracking-wide mt-0.5">
-                Toko perlengkapan di Blitar, Jawa Timur
-              </p>
+              <PrintShopInfo kind="summary" className="text-[9px] text-gray-500 tracking-wide mt-0.5" />
             )}
           </div>
 

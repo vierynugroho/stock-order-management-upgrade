@@ -1,7 +1,7 @@
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { Order, PrintSetting } from "@/types";
 import { BarcodeDisplay } from "@/components/print/BarcodeDisplay";
-import { PrintBrandMark } from "@/components/print/PrintBrandMark";
+import { PrintBrandMark, PrintShopInfo } from "@/components/print/PrintBrandMark";
 
 interface Props {
   order: Order;
@@ -27,9 +27,7 @@ export function InvoiceThermal58({ order, setting, adminName }: Props) {
             <PrintBrandMark width={75} height={32} className="mx-auto justify-center" />
           )}
           {setting.showShopInfo && (
-            <p className="text-[8px] text-gray-500 mt-0.5">
-              Blitar, Jawa Timur
-            </p>
+            <PrintShopInfo kind="address" className="text-[8px] text-gray-500 mt-0.5" />
           )}
         </div>
 

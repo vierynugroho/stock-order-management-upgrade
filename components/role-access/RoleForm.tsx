@@ -138,6 +138,7 @@ export function RoleForm({ role, groups, onDone }: RoleFormProps) {
                   onChange={field.onChange}
                   actorPermissions={permissions}
                   readOnly={readOnly}
+                  defaultExpanded={!isEdit}
                 />
               )}
             />

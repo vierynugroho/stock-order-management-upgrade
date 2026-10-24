@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   actorIsBrandAdmin,
-  buildPermissionMatrix,
   codesMissingFromActor,
   isPermissionLocked,
   isRoleAssignable,
@@ -13,46 +12,11 @@ import {
   SLUG_PATTERN,
 } from "../../lib/role-access";
 import { PERMISSIONS } from "../../server/rbac/catalog";
-import type { PermissionGroup } from "../../types/api";
-
-/** Kelompokkan katalog seperti `GET /permissions`. */
-const catalogGroups = (): PermissionGroup[] => {
-  const groups = new Map<string, PermissionGroup>();
-  for (const { code, resource, action, description } of PERMISSIONS) {
-    if (!groups.has(resource)) groups.set(resource, { resource, permissions: [] });
-    groups.get(resource)!.permissions.push({ code, action, description });
-  }
-  return [...groups.values()];
-};
 
 const actor = (permissions: string[], role: string | null = "Kasir", isPlatformAdmin = false) => ({
   permissions,
   role,
   isPlatformAdmin,
-});
-
-describe("buildPermissionMatrix", () => {
-  it("baris = resource (urutan API), kolom = gabungan action, sel kosong bila tidak ada", () => {
-    const groups: PermissionGroup[] = [
-      { resource: "order", permissions: [
-        { code: "order.read", action: "read", description: "r" },
-        { code: "order.cancel", action: "cancel", description: "c" },
-      ] },
-      { resource: "role", permissions: [{ code: "role.manage", action: "manage", description: "m" }] },
-    ];
-    const m = buildPermissionMatrix(groups);
-    assert.deepEqual(m.actions, ["read", "cancel", "manage"]);
-    assert.deepEqual(m.rows.map((r) => r.resource), ["order", "role"]);
-    assert.deepEqual(m.rows[0].cells.map((c) => c?.code ?? null), ["order.read", "order.cancel", null]);
-    assert.deepEqual(m.rows[1].cells.map((c) => c?.code ?? null), [null, null, "role.manage"]);
-  });
-
-  it("katalog penuh: setiap kode tepat satu sel", () => {
-    const m = buildPermissionMatrix(catalogGroups());
-    const codes = m.rows.flatMap((r) => r.cells.filter((c) => c !== null).map((c) => c!.code));
-    assert.deepEqual(codes.sort(), PERMISSIONS.map((p) => p.code).sort());
-    for (const row of m.rows) assert.equal(row.cells.length, m.actions.length);
-  });
 });
 
 describe("batas pemberian hak (UI)", () => {

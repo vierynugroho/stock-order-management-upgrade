@@ -1,47 +1,12 @@
 // lib/role-access.ts
-// Logika murni halaman Role Access: matriks permission & batas pemberian hak di sisi UI.
+// Logika murni halaman Role Access: batas pemberian hak di sisi UI (pengelompokan permission: lib/permission-groups.ts).
 // Hanya untuk UX (menonaktifkan pilihan yang pasti ditolak); API tetap menegakkan semua aturan.
-import type { ApiMember, ApiRole, PermissionGroup } from "@/types/api";
+import type { ApiMember, ApiRole } from "@/types/api";
 
 export const BRAND_ADMIN_ROLE_NAME = "Brand Admin";
 /** Label level platform (users.isPlatformAdmin), bukan role per brand. */
 export const SUPERADMIN_LABEL = "Superadmin";
 export const NOT_OWNED_PERMISSION_TITLE = "Anda tidak memiliki izin ini";
-
-export interface MatrixCell {
-  code: string;
-  description: string;
-}
-
-export interface MatrixRow {
-  resource: string;
-  /** Sel per action (index sejajar `actions`); null = resource tidak punya action itu (sel kosong). */
-  cells: (MatrixCell | null)[];
-}
-
-export interface PermissionMatrix {
-  /** Gabungan action semua resource, urut kemunculan pertama di katalog. */
-  actions: string[];
-  rows: MatrixRow[];
-}
-
-/** Baris = resource (urutan dari API), kolom = gabungan action. */
-export function buildPermissionMatrix(groups: readonly PermissionGroup[]): PermissionMatrix {
-  const actions: string[] = [];
-  for (const group of groups) {
-    for (const { action } of group.permissions) {
-      if (!actions.includes(action)) actions.push(action);
-    }
-  }
-  const rows = groups.map((group) => ({
-    resource: group.resource,
-    cells: actions.map((action) => {
-      const permission = group.permissions.find((p) => p.action === action);
-      return permission ? { code: permission.code, description: permission.description } : null;
-    }),
-  }));
-  return { actions, rows };
-}
 
 /** Konteks pelaku (dari `usePermissions`). */
 export interface ActorContext {

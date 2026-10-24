@@ -97,17 +97,23 @@ export function BrandList({ brands, onAddBrandAdmin }: BrandListProps) {
                       <td className="px-4 py-3 text-right">{brand.memberCount}</td>
                       <td className="px-4 py-3">
                         <div className="flex justify-end gap-2">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => manage(brand)}
-                            disabled={isSwitching}
-                            isLoading={switchingId === brand.id}
-                            title="Kelola role & anggota brand ini di halaman Role Access"
+                          {/* title di pembungkus: tombol disabled tidak selalu memunculkan tooltip. */}
+                          <span
+                            className="inline-flex"
+                            title={brand.isActive ? "Kelola role & anggota brand ini di halaman Role Access" : "Brand nonaktif"}
                           >
-                            <Settings2 className="mr-1.5 h-4 w-4" />
-                            Kelola
-                          </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => manage(brand)}
+                              // Brand nonaktif tidak bisa dijadikan brand aktif (switch-brand menolak).
+                              disabled={isSwitching || !brand.isActive}
+                              isLoading={switchingId === brand.id}
+                            >
+                              <Settings2 className="mr-1.5 h-4 w-4" />
+                              Kelola
+                            </Button>
+                          </span>
                           <Button variant="outline" size="sm" onClick={() => onAddBrandAdmin(brand)}>
                             <UserPlus className="mr-1.5 h-4 w-4" />
                             Tambah Brand Admin

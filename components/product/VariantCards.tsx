@@ -77,9 +77,10 @@ const ImageUpload = memo(function ImageUpload({
 });
 
 import { Card, CardContent, FormFieldWrapper, Input } from "../ui";
-import { Controller, Control, UseFormRegister, UseFormSetValue, FieldArrayWithId, FieldErrors } from "react-hook-form";
+import { Controller, Control, UseFormRegister, UseFormSetValue, FieldArrayWithId, FieldErrors, useWatch } from "react-hook-form";
 import type { ProductFormValues } from "@/schemas/zod.schemas";
 import { usePermissions } from "@/hooks/usePermissions";
+import { stockEditRule } from "@/lib/stock-rules";
 import { formatCurrency, parseRupiah } from "@/lib/utils";
 
 interface VariantCardsProps {
@@ -93,7 +94,11 @@ interface VariantCardsProps {
   fields: FieldArrayWithId<ProductFormValues, "productVariants", "id">[];
   append: (value: ProductFormValues["productVariants"][0]) => void;
   remove: (index: number) => void;
+  /** Stok varian yang sudah tersimpan (id varian → stok di DB); varian tanpa entri = varian baru (stok bebas). */
+  originalStocks?: ReadonlyMap<string, number>;
 }
+
+const NO_STOCKS: ReadonlyMap<string, number> = new Map();
 
 const defaultVariant = () => ({
   sku: "",
@@ -123,15 +128,19 @@ const VariantCards = ({
   fields,
   append,
   remove,
+  originalStocks = NO_STOCKS,
 }: VariantCardsProps) => {
   const handleAddVariant = useCallback(() => {
     append(defaultVariant());
     setVariantImages(prev => [...prev, null]);
   }, [append, setVariantImages]);
 
-  // Sama dengan server validateStock: tanpa shop.manage (mis. Admin) stok tidak boleh dikurangi.
+  // Sama dengan server validateStock: stok varian lama naik butuh product.stock-increase, turun butuh
+  // product.stock-decrease. `id` varian dibaca dari nilai form (`fields[i].id` adalah key RHF, bukan id varian).
   const { can } = usePermissions();
-  const canReduceStock = can("shop.manage");
+  const watchedVariants = useWatch({ control, name: "productVariants" });
+  const originalStockAt = (variantId: string | undefined) =>
+    variantId ? originalStocks.get(variantId) : undefined;
 
   const handleRemoveVariant = useCallback(
     (index: number) => {
@@ -246,30 +255,34 @@ const VariantCards = ({
               </div>
 
               {/* Column 4: Stock */}
-              <div>
-                <FormFieldWrapper
-                  label="Stok"
-                  error={errors.productVariants?.[index]?.stock?.message}
-                >
-                  <Input
-                    type="number"
-                    min={0}
-                    error={!!errors.productVariants?.[index]?.stock}
-                    {...register(`productVariants.${index}.stock`, {
-                      valueAsNumber: true,
-                      validate: (value) => {
-                        const originalStock = field.stock ?? 0;
-
-                        if (!canReduceStock && value < originalStock) {
-                          return "Role Anda tidak boleh mengurangi stok";
-                        }
-
-                        return true;
-                      },
-                    })}
-                  />
-                </FormFieldWrapper>
-              </div>
+              {(() => {
+                const originalStock = originalStockAt(watchedVariants?.[index]?.id);
+                const rule = stockEditRule(originalStock, can);
+                return (
+                  <div>
+                    <FormFieldWrapper
+                      label="Stok"
+                      error={errors.productVariants?.[index]?.stock?.message}
+                      helper={rule.hint ? `${rule.hint} (stok awal ${originalStock})` : undefined}
+                    >
+                      <Input
+                        type="number"
+                        min={rule.min}
+                        max={rule.max}
+                        // readOnly (bukan disabled) agar stok tetap terkirim: server mewajibkan stok angka untuk varian lama.
+                        readOnly={rule.locked}
+                        aria-readonly={rule.locked}
+                        title={rule.locked ? (rule.hint ?? undefined) : undefined}
+                        className={rule.locked ? "cursor-not-allowed bg-muted/50" : undefined}
+                        error={!!errors.productVariants?.[index]?.stock}
+                        // Aturan naik/turun dicek ProductForm saat submit (stockViolations); min/max di sini
+                        // membuat browser ikut menolak nilai di luar batas.
+                        {...register(`productVariants.${index}.stock`, { valueAsNumber: true })}
+                      />
+                    </FormFieldWrapper>
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Delete Variant Button */}

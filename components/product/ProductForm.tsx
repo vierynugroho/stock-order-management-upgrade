@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { useForm, useFieldArray, Controller, FieldErrors } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@/components/ui/button";
@@ -23,6 +23,7 @@ import { productFormSchema, ProductFormValues } from "@/schemas/zod.schemas";
 import { ToggleSwitch } from "./ToggleSwitchProduct";
 import VariantCards from "./VariantCards";
 import { PRODUCT_TYPE_OPTIONS } from "@/lib/constants";
+import { originalStocksOf, stockViolations } from "@/lib/stock-rules";
 
 interface ProductFormProps {
   initialData?: ProductFormValues & { id?: string };
@@ -84,6 +85,7 @@ export function ProductForm({
     setValue,
     watch,
     reset,
+    setError,
     formState: { errors },
   } = useForm<ProductFormValues>({
     resolver: zodResolver(productFormSchema),
@@ -204,7 +206,21 @@ export function ProductForm({
     };
   };
 
+  // Stok tersimpan per varian (mode edit) untuk gate product.stock-increase / product.stock-decrease.
+  const originalStocks = useMemo(
+    () => originalStocksOf(isEditMode ? initialData?.productVariants : undefined),
+    [isEditMode, initialData]
+  );
+
   const onSubmit = async (data: ProductFormValues) => {
+    const violations = stockViolations(data.productVariants, originalStocks, can);
+    if (violations.length > 0) {
+      violations.forEach(({ index, message }) =>
+        setError(`productVariants.${index}.stock`, { type: "permission", message })
+      );
+      toast({ title: "Gagal", description: violations[0].message, variant: "destructive" });
+      return;
+    }
 
     try {
       const payload = transformToPayload(data);
@@ -579,6 +595,7 @@ export function ProductForm({
         fields={fields}
         append={append}
         remove={remove}
+        originalStocks={originalStocks}
       />
 
 

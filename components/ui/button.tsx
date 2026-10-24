@@ -38,7 +38,7 @@ const buttonVariants: Record<NonNullable<ButtonProps["variant"]>, string> = {
     "bg-warning text-warning-foreground shadow-sm hover:bg-warning/90 active:bg-warning/95 hover:shadow-md hover:shadow-warning/25",
   info: "bg-info text-info-foreground shadow-sm hover:bg-info/90 active:bg-info/95 hover:shadow-md hover:shadow-info/25",
   gradient:
-    "gradient-primary text-primary-foreground shadow-md hover:shadow-lg hover:shadow-primary/30 active:shadow-sm hover:-translate-y-0.5",
+    "gradient-primary text-primary-gradient-foreground shadow-md hover:shadow-lg hover:shadow-primary/30 active:shadow-sm hover:-translate-y-0.5",
 };
 
 const buttonSizes: Record<NonNullable<ButtonProps["size"]>, string> = {

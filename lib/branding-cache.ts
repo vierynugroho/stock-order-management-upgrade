@@ -36,6 +36,25 @@ export function clearSessionBrandingCache(storage: StorageLike | null | undefine
   }
 }
 
+/**
+ * Bentuk CSS cache yang diterima: persis `html:root{--var:nilai;…}html.dark{--var:nilai;…}` dengan nilai hanya angka,
+ * spasi, titik, dan % (keluaran brandingCss; tanpa `#`, `url(`, selector lain). Regex yang sama ditulis ulang di dalam
+ * bootBranding karena fungsi itu harus mandiri.
+ */
+export const isCachedThemeCss = (css: string): boolean =>
+  /^html:root\{(--[a-z-]+:[0-9 .%]+;)+\}html\.dark\{(--[a-z-]+:[0-9 .%]+;)+\}$/.test(css);
+
+/**
+ * Sumber branding yang boleh dipasang sebagai <style> React (menggantikan style cache first paint):
+ * - ber-token: hanya data /auth/current ("pending" selama belum ada → cache sesi tetap berlaku, tanpa kedipan
+ *   brand → global → brand);
+ * - tanpa token: data public; data current yang masih tersisa di cache diabaikan.
+ */
+export function brandingSource(s: { hasToken: boolean; hasCurrent: boolean; hasPublic: boolean }): "current" | "public" | "pending" {
+  if (s.hasToken) return s.hasCurrent ? "current" : "pending";
+  return s.hasPublic ? "public" : "pending";
+}
+
 interface BootDoc {
   title: string;
   createElement: (tag: "style") => { id: string; textContent: string | null };
@@ -45,7 +64,7 @@ interface BootDoc {
 /**
  * Dijalankan sebagai script inline sebelum paint (lihat `bootBrandingScript`): HARUS mandiri (tanpa import/closure),
  * karena dikirim lewat `toString()`. Tanpa token → cache public; dengan token → cache session (fallback public).
- * CSS hanya diterima bila hanya berisi karakter keluaran brandingCss.
+ * CSS hanya diterima bila bentuknya persis keluaran brandingCss (isCachedThemeCss).
  */
 export function bootBranding(
   storage: Pick<Storage, "getItem">,
@@ -57,7 +76,11 @@ export function bootBranding(
     const raw = (hasToken ? storage.getItem(keys.session) : null) || storage.getItem(keys.public);
     if (!raw) return;
     const data = JSON.parse(raw);
-    if (data && typeof data.css === "string" && data.css && /^[A-Za-z0-9:;{}.%# -]*$/.test(data.css)) {
+    if (
+      data &&
+      typeof data.css === "string" &&
+      /^html:root\{(--[a-z-]+:[0-9 .%]+;)+\}html\.dark\{(--[a-z-]+:[0-9 .%]+;)+\}$/.test(data.css)
+    ) {
       const el = doc.createElement("style");
       el.id = "brand-theme-cache";
       el.textContent = data.css;

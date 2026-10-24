@@ -36,7 +36,7 @@ function LogoImage({ src, alt, className, iconClass }: { src: string; alt: strin
 function FallbackIcon({ className, iconClass }: { className: string; iconClass: string }) {
   return (
     <span className={cn(className, "rounded-xl gradient-primary shadow-sm shadow-primary/25 flex items-center justify-center")}>
-      <Boxes className={cn(iconClass, "text-primary-foreground")} aria-hidden="true" />
+      <Boxes className={cn(iconClass, "text-primary-gradient-foreground")} aria-hidden="true" />
     </span>
   );
 }

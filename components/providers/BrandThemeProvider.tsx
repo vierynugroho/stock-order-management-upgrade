@@ -28,11 +28,11 @@ export function BrandThemeProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   // Selama belum ada data API (SSR & render pertama) tidak ada <style> React: style cache dari script inline (atau
   // palet globals.css) tetap berlaku, jadi tidak ada kedipan kembali ke palet bawaan dan SSR = hidrasi.
-  const css = source === "default" ? "" : brandingCss(branding);
+  const css = source === "pending" ? "" : brandingCss(branding);
 
   // Cache untuk first paint berikutnya: global (selalu dari public) dan sesi (hanya dari /auth/current ber-token).
   useEffect(() => {
-    if (source === "default") return;
+    if (source === "pending") return;
     const storage = safeStorage();
     if (publicBranding) writeBrandingCache(storage, "public", resolveBranding(null, publicBranding));
     if (source === "current" && getToken()) writeBrandingCache(storage, "session", branding);
@@ -42,12 +42,12 @@ export function BrandThemeProvider({ children }: { children: ReactNode }) {
 
   // Judul tab = nama aplikasi (diulang per navigasi karena metadata Next menyetel judul bawaan).
   useEffect(() => {
-    if (source !== "default") document.title = branding.appName;
+    if (source !== "pending") document.title = branding.appName;
   }, [branding.appName, pathname, source]);
 
   // Favicon = logo branding bila ada, selain itu ikon netral app/icon.svg.
   useEffect(() => {
-    if (source === "default") return;
+    if (source === "pending") return;
     const links = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]'));
     for (const link of links) {
       if (!link.dataset.defaultHref) link.dataset.defaultHref = link.getAttribute("href") ?? "";

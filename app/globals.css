@@ -39,6 +39,8 @@
   --purple-light: 263 84% 96%;
   /* Ujung gradient primary (.gradient-primary / .gradient-text); BrandThemeProvider menimpanya per brand. */
   --primary-gradient-end: 263 84% 58%;
+  /* Teks di atas gradient primary (kontras terbaik di kedua ujung; BrandThemeProvider menimpanya per brand). */
+  --primary-gradient-foreground: 0 0% 100%;
   --teal: 166 72% 40%;
   --teal-light: 166 72% 95%;
   --radius: 0.625rem;
@@ -91,6 +93,7 @@
   --purple: 263 84% 65%;
   --purple-light: 263 84% 15%;
   --primary-gradient-end: 263 84% 65%;
+  --primary-gradient-foreground: 0 0% 100%;
   --teal: 166 72% 50%;
   --teal-light: 166 72% 15%;
 }
@@ -104,6 +107,7 @@
   --color-popover-foreground: hsl(var(--popover-foreground));
   --color-primary: hsl(var(--primary));
   --color-primary-foreground: hsl(var(--primary-foreground));
+  --color-primary-gradient-foreground: hsl(var(--primary-gradient-foreground));
   --color-secondary: hsl(var(--secondary));
   --color-secondary-foreground: hsl(var(--secondary-foreground));
   --color-muted: hsl(var(--muted));

@@ -1,4 +1,4 @@
-import { contrastForeground, hexToHslTriplet, primaryGradientEnd, type BrandColors } from "@/lib/branding";
+import { contrastForeground, gradientForeground, hexToHslTriplet, primaryGradientEnd, type BrandColors } from "@/lib/branding";
 
 const hsl = (triplet: string) => `hsl(${triplet})`;
 
@@ -43,7 +43,7 @@ function PreviewCard({
         </span>
         <span
           className="rounded-lg px-3 py-1.5 text-sm font-medium"
-          style={{ background: gradient, color: hsl(contrastForeground(primary)) }}
+          style={{ background: gradient, color: hsl(gradientForeground(primary, secondary, mode)) }}
         >
           Tombol gradient
         </span>

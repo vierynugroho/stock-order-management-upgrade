@@ -5,6 +5,8 @@ import { authKeys } from "@/hooks/useAuth";
 import { getCurrentUser, type CurrentUserResponse } from "@/lib/services/auth.service";
 import * as appSettingsService from "@/lib/services/app-settings.service";
 import { resolveBranding } from "@/lib/branding";
+import { brandingSource } from "@/lib/branding-cache";
+import { getToken } from "@/lib/auth";
 import type { Branding, UpdateAppSettingsPayload } from "@/types/api";
 
 export const appSettingsKeys = {
@@ -32,21 +34,26 @@ export function useBranding(): Branding {
     return useEffectiveBranding().branding;
 }
 
-/** Branding efektif + sumbernya ("default" = belum ada data API: palet bawaan / cache first paint masih berlaku). */
-export function useEffectiveBranding(): { branding: Branding; source: "current" | "public" | "default" } {
+/**
+ * Branding efektif + sumbernya (lib/branding-cache `brandingSource`). "pending" = data yang menentukan belum ada
+ * (ber-token: /auth/current; tanpa token: public) → palet bawaan / style cache first paint tetap berlaku.
+ */
+export function useEffectiveBranding(): { branding: Branding; source: "current" | "public" | "pending" } {
     const { data: current } = useQuery<CurrentUserResponse, Error>({
         queryKey: authKeys.currentUser,
         queryFn: getCurrentUser,
         enabled: false,
     });
     const { data: publicBranding } = usePublicBranding();
-    const currentBranding = current?.responseObject?.branding;
+    // Dibaca saat render: SSR tanpa window → false; saat hidrasi data API belum ada, jadi hasilnya tetap "pending".
+    const hasToken = Boolean(getToken());
+    const currentBranding = hasToken ? current?.responseObject?.branding : undefined;
     return useMemo(
         () => ({
             branding: resolveBranding(currentBranding, publicBranding),
-            source: currentBranding ? "current" : publicBranding ? "public" : "default",
+            source: brandingSource({ hasToken, hasCurrent: Boolean(currentBranding), hasPublic: Boolean(publicBranding) }),
         }),
-        [currentBranding, publicBranding]
+        [currentBranding, publicBranding, hasToken]
     );
 }
 

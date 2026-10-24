@@ -13,6 +13,8 @@ import {
   DEFAULT_GRADIENT_END,
   DEFAULT_ACCENT,
   accentTint,
+  gradientForeground,
+  hslTripletToHex,
   hexToHslTriplet,
   primaryGradientEnd,
   isHexColor,
@@ -96,6 +98,7 @@ describe("brandingThemeVars & brandingCss", () => {
       "--primary-foreground": FOREGROUND_LIGHT,
       "--ring": "238 83% 66%",
       "--primary-gradient-end": "263 84% 58%",
+      "--primary-gradient-foreground": FOREGROUND_LIGHT,
       "--accent": "263 70% 96%",
       "--accent-foreground": "263 84% 54%",
       "--secondary": "220 14% 96%",
@@ -135,12 +138,25 @@ describe("brandingThemeVars & brandingCss", () => {
     assert.equal(vars["--primary-gradient-end"], "25 100% 50%");
   });
 
+  it("palet default: setiap variabel byte-identik dengan app/globals.css", () => {
+    const light = brandingThemeVars("#6065F0", "#F3F4F6", "light");
+    const dark = brandingThemeVars("#7377F2", "#0F1629", "dark");
+    assert.equal(light["--primary"], "238 83% 66%");
+    assert.equal(light["--ring"], "238 83% 66%");
+    assert.equal(light["--secondary"], "220 14% 96%");
+    assert.equal(dark["--primary"], "238 83% 70%");
+    assert.equal(dark["--ring"], "238 83% 70%");
+    // hex #0F1629 → 224 46% 11% bila dihitung; default memakai nilai globals.css.
+    assert.equal(dark["--secondary"], "223 47% 11%");
+    assert.equal(dark["--secondary-foreground"], "213 31% 91%");
+  });
+
   it("CSS light di html:root dan dark di html.dark (mengalahkan :root / .dark di globals.css)", () => {
     const css = brandingCss(DEFAULT_BRANDING);
     assert.equal(
       css,
-      "html:root{--primary:238 83% 66%;--primary-foreground:0 0% 100%;--ring:238 83% 66%;--primary-gradient-end:263 84% 58%;--accent:263 70% 96%;--accent-foreground:263 84% 54%;--secondary:220 14% 96%;--secondary-foreground:224 71% 4%;}" +
-        "html.dark{--primary:238 83% 70%;--primary-foreground:0 0% 100%;--ring:238 83% 70%;--primary-gradient-end:263 84% 65%;--accent:263 70% 14%;--accent-foreground:263 84% 70%;--secondary:224 46% 11%;--secondary-foreground:213 31% 91%;}"
+      "html:root{--primary:238 83% 66%;--primary-foreground:0 0% 100%;--ring:238 83% 66%;--primary-gradient-end:263 84% 58%;--primary-gradient-foreground:0 0% 100%;--accent:263 70% 96%;--accent-foreground:263 84% 54%;--secondary:220 14% 96%;--secondary-foreground:224 71% 4%;}" +
+        "html.dark{--primary:238 83% 70%;--primary-foreground:0 0% 100%;--ring:238 83% 70%;--primary-gradient-end:263 84% 65%;--primary-gradient-foreground:0 0% 100%;--accent:263 70% 14%;--accent-foreground:263 84% 70%;--secondary:223 47% 11%;--secondary-foreground:213 31% 91%;}"
     );
     // Nilai tidak valid tidak bisa menyisipkan CSS.
     const evil = brandingCss(brand({ primaryLight: "#000000}body{display:none", secondaryLight: "x", primaryDark: "y", secondaryDark: "z" }));
@@ -168,11 +184,49 @@ describe("accentTint (hover/active/selected)", () => {
     assert.equal(accentTint("bad", "light"), null);
   });
 
+  it("teks accent ≥ 4.5:1 terhadap latar tint, juga untuk hue terang (kuning, lime)", () => {
+    for (const hex of ["#FACC15", "#84CC16", "#22D3EE", "#E70D4F", "#808080"]) {
+      for (const mode of ["light", "dark"] as const) {
+        const t = accentTint(hex, mode)!;
+        const ratio = contrastRatio(hslTripletToHex(t.foreground), hslTripletToHex(t.accent));
+        assert.ok(ratio >= 4.5, `${hex} ${mode}: ${t.foreground} on ${t.accent} = ${ratio.toFixed(2)}`);
+      }
+    }
+    // Kuning: teks digelapkan di bawah L 42%.
+    const yellow = accentTint("#FACC15", "light")!;
+    assert.ok(Number(yellow.foreground.split(" ")[2].replace("%", "")) < 42, yellow.foreground);
+  });
+
   it("brandingThemeVars memakai tint brand; tanpa primary valid tidak menyetel accent", () => {
     const vars = brandingThemeVars("#E70D4F", "#F3F4F6", "light");
     assert.equal(vars["--accent"], "342 70% 96%");
     assert.equal(vars["--accent-foreground"], "342 89% 42%");
     assert.equal(brandingThemeVars("bad", "#000000", "dark")["--accent"], undefined);
+  });
+});
+
+describe("gradientForeground (teks di atas gradient primary)", () => {
+  it("default palet → putih (seperti sekarang)", () => {
+    assert.equal(gradientForeground("#6065F0", "#F3F4F6", "light"), FOREGROUND_LIGHT);
+    assert.equal(gradientForeground("#7377F2", "#0F1629", "dark"), FOREGROUND_LIGHT);
+  });
+
+  it("memilih foreground dengan kontras minimum terbaik di kedua ujung gradient", () => {
+    // Primary gelap + secondary sangat terang: putih tak terbaca di ujung terang → teks gelap.
+    assert.equal(gradientForeground("#1D4ED8", "#F5F5F5", "light"), FOREGROUND_DARK);
+    // Primary gelap + secondary gelap → putih.
+    assert.equal(gradientForeground("#1D4ED8", "#312E81", "light"), FOREGROUND_LIGHT);
+    // Primary terang tanpa secondary (hue +25) → teks gelap.
+    assert.equal(gradientForeground("#FACC15", "#F3F4F6", "light"), FOREGROUND_DARK);
+    const vars = brandingThemeVars("#1D4ED8", "#F5F5F5", "light");
+    assert.equal(vars["--primary-gradient-foreground"], FOREGROUND_DARK);
+    assert.equal(vars["--primary-foreground"], FOREGROUND_LIGHT);
+  });
+
+  it("hslTripletToHex membalik hexToHslTriplet (±1 per kanal)", () => {
+    assert.equal(hslTripletToHex("0 100% 50%"), "#FF0000");
+    assert.equal(hslTripletToHex("0 0% 100%"), "#FFFFFF");
+    assert.equal(hslTripletToHex("240 100% 50%"), "#0000FF");
   });
 });
 

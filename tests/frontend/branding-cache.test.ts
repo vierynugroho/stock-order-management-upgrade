@@ -6,6 +6,8 @@ import {
   BRANDING_CACHE_KEYS,
   bootBranding,
   bootBrandingScript,
+  brandingSource,
+  isCachedThemeCss,
   cacheEntryFor,
   clearSessionBrandingCache,
   writeBrandingCache,
@@ -93,6 +95,8 @@ describe("bootBranding (script first paint)", () => {
     bootBranding(bad, doc, BRANDING_CACHE_KEYS);
     bad.setItem(BRANDING_CACHE_KEYS.public, JSON.stringify({ css: "html:root{}</style><script>alert(1)</script>", appName: "" }));
     bootBranding(bad, doc, BRANDING_CACHE_KEYS);
+    bad.setItem(BRANDING_CACHE_KEYS.public, JSON.stringify({ css: "body{display:none}", appName: "" }));
+    bootBranding(bad, doc, BRANDING_CACHE_KEYS);
     assert.equal(doc.appended.length, 0);
     assert.equal(doc.title, "Stock Management System");
   });
@@ -105,5 +109,40 @@ describe("bootBranding (script first paint)", () => {
     assert.equal(doc.appended[0].textContent, brandingCss(globalB));
     // localStorage yang melempar (mode privat) tidak memecah halaman.
     assert.doesNotThrow(() => new Function("window", "document", bootBrandingScript)({ get localStorage() { throw new Error("blocked"); } }, doc));
+  });
+});
+
+describe("isCachedThemeCss (bentuk struktural)", () => {
+  it("hanya html:root{--var:nilai;…}html.dark{…} dengan nilai angka/spasi/%", () => {
+    assert.equal(isCachedThemeCss(brandingCss(red)), true);
+    assert.equal(isCachedThemeCss(brandingCss(DEFAULT_BRANDING)), true);
+    for (const bad of [
+      "body{display:none}",
+      "html:root{--primary:0 0% 0%;}",
+      "html:root{--primary:0 0% 0%;}html.dark{--x:1;}body{display:none}",
+      "html:root{--primary:#fff;}html.dark{--primary:0 0% 0%;}",
+      "html:root{--primary:0 0% 0%}html.dark{--primary:0 0% 0%;}",
+      "html:root{color:red;}html.dark{--primary:0 0% 0%;}",
+      "html:root{--primary:url(x);}html.dark{--primary:0 0% 0%;}",
+      "</style><script>alert(1)</script>",
+      "",
+    ]) {
+      assert.equal(isCachedThemeCss(bad), false, bad);
+    }
+  });
+});
+
+describe("brandingSource (kapan <style> React boleh menimpa cache)", () => {
+  it("dengan token: tunggu /auth/current (public saja = pending, cache sesi tetap)", () => {
+    assert.equal(brandingSource({ hasToken: true, hasCurrent: false, hasPublic: true }), "pending");
+    assert.equal(brandingSource({ hasToken: true, hasCurrent: false, hasPublic: false }), "pending");
+    assert.equal(brandingSource({ hasToken: true, hasCurrent: true, hasPublic: false }), "current");
+  });
+
+  it("tanpa token: public; belum ada data → pending", () => {
+    assert.equal(brandingSource({ hasToken: false, hasCurrent: false, hasPublic: true }), "public");
+    assert.equal(brandingSource({ hasToken: false, hasCurrent: false, hasPublic: false }), "pending");
+    // Cache current lama tanpa token (logout tanpa reload) tidak dipakai lebih dulu dari public.
+    assert.equal(brandingSource({ hasToken: false, hasCurrent: true, hasPublic: true }), "public");
   });
 });

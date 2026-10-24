@@ -177,9 +177,9 @@ const UserMenu = memo(function UserMenu() {
       >
         <div className="h-10 w-10 rounded-xl gradient-primary flex items-center justify-center shadow-sm shadow-primary/25 transition-all group-hover:shadow-md group-hover:shadow-primary/30 group-hover:scale-105">
           {user ? (
-            <span className="text-sm font-semibold text-primary-foreground">{initials}</span>
+            <span className="text-sm font-semibold text-primary-gradient-foreground">{initials}</span>
           ) : (
-            <User className="h-5 w-5 text-primary-foreground" />
+            <User className="h-5 w-5 text-primary-gradient-foreground" />
           )}
         </div>
         <ChevronDown

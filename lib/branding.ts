@@ -51,6 +51,21 @@ export function hexToHslTriplet(hex: string): string | null {
   return `${Math.round(h) % 360} ${Math.round(s * 100)}% ${Math.round(l * 100)}%`;
 }
 
+/** "H S% L%" → "#RRGGBB" (untuk menghitung kontras nilai turunan seperti tint accent / ujung gradient). */
+export function hslTripletToHex(triplet: string): string {
+  const [h, sPct, lPct] = triplet.split(" ");
+  const hue = Number(h);
+  const sat = Number(sPct.replace("%", "")) / 100;
+  const light = Number(lPct.replace("%", "")) / 100;
+  const c = (1 - Math.abs(2 * light - 1)) * sat;
+  const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
+  const m = light - c / 2;
+  const [r, g, b] =
+    hue < 60 ? [c, x, 0] : hue < 120 ? [x, c, 0] : hue < 180 ? [0, c, x] : hue < 240 ? [0, x, c] : hue < 300 ? [x, 0, c] : [c, 0, x];
+  const hex = (v: number) => Math.round((v + m) * 255).toString(16).padStart(2, "0").toUpperCase();
+  return `#${hex(r)}${hex(g)}${hex(b)}`;
+}
+
 /** Relative luminance WCAG 2.x (0 = hitam, 1 = putih). */
 export function relativeLuminance(hex: string): number {
   const [r, g, b] = toRgb(hex).map((v) => {
@@ -90,6 +105,21 @@ export const contrastForeground = (hex: string): string =>
   (contrastRatio(hex, "#FFFFFF") >= 4.5 ? FOREGROUND_LIGHT : FOREGROUND_DARK);
 
 export type ThemeMode = "light" | "dark";
+
+/**
+ * Triplet palet bawaan persis seperti app/globals.css: konversi hex → HSL tidak selalu kembali ke nilai aslinya
+ * (#0F1629 → 224 46% 11%, padahal globals.css `223 47% 11%`).
+ */
+const DEFAULT_TRIPLETS: Readonly<Record<string, string>> = {
+  [DEFAULT_APP_SETTINGS.primaryLight]: "238 83% 66%",
+  [DEFAULT_APP_SETTINGS.secondaryLight]: "220 14% 96%",
+  [DEFAULT_APP_SETTINGS.primaryDark]: "238 83% 70%",
+  [DEFAULT_APP_SETTINGS.secondaryDark]: "223 47% 11%",
+};
+
+/** Triplet untuk variabel tema: nilai globals.css untuk warna bawaan, selain itu hexToHslTriplet. */
+const themeTriplet = (hex: string): string | null =>
+  isHexColor(hex) ? DEFAULT_TRIPLETS[hex.toUpperCase()] ?? hexToHslTriplet(hex) : null;
 
 /** Ujung gradient bawaan (`.gradient-primary` / `.gradient-text`) = --purple globals.css per mode. */
 export const DEFAULT_GRADIENT_END: Readonly<Record<ThemeMode, string>> = { light: "263 84% 58%", dark: "263 84% 65%" };
@@ -139,28 +169,49 @@ export function accentTint(primary: string, mode: ThemeMode): { accent: string; 
   if (primary.toUpperCase() === DEFAULT_COLORS[mode].primary) return DEFAULT_ACCENT[mode];
   const [h, sPct] = p.split(" ");
   const sat = Number(sPct.replace("%", ""));
-  const bgSat = Math.min(sat, 70);
-  return mode === "light"
-    ? { accent: `${h} ${bgSat}% 96%`, foreground: `${h} ${sat}% 42%` }
-    : { accent: `${h} ${bgSat}% 14%`, foreground: `${h} ${sat}% 70%` };
+  const accent = `${h} ${Math.min(sat, 70)}% ${mode === "light" ? 96 : 14}%`;
+  const bg = hslTripletToHex(accent);
+  // Mulai dari L 42% (light) / 70% (dark), geser menjauhi latar sampai kontras ≥ 4.5:1 (hue terang: kuning, lime).
+  const step = mode === "light" ? -1 : 1;
+  let l = mode === "light" ? 42 : 70;
+  while (l > 0 && l < 100 && contrastRatio(hslTripletToHex(`${h} ${sat}% ${l}%`), bg) < 4.5) l += step;
+  return { accent, foreground: `${h} ${sat}% ${l}%` };
+}
+
+const minContrast = (fg: string, stops: string[]) => Math.min(...stops.map((s) => contrastRatio(hslTripletToHex(fg), s)));
+
+/**
+ * Teks di atas gradient primary (primary → ujung gradient): foreground terang/gelap dengan kontras minimum terbaik di
+ * kedua ujung. Palet bawaan → putih (seperti tema sekarang).
+ */
+export function gradientForeground(primary: string, secondary: string, mode: ThemeMode): string {
+  const def = DEFAULT_COLORS[mode];
+  if (primary.toUpperCase() === def.primary && (!isHexColor(secondary) || secondary.toUpperCase() === def.secondary)) {
+    return FOREGROUND_LIGHT;
+  }
+  const end = primaryGradientEnd(primary, secondary, mode);
+  if (!end) return contrastForeground(primary);
+  const stops = [primary, hslTripletToHex(end)];
+  return minContrast(FOREGROUND_LIGHT, stops) >= minContrast(FOREGROUND_DARK, stops) ? FOREGROUND_LIGHT : FOREGROUND_DARK;
 }
 
 /** Variabel tema untuk satu mode (light / dark). Warna tidak valid dilewati (nilai globals.css tetap berlaku). */
 export function brandingThemeVars(primary: string, secondary: string, mode: ThemeMode): Record<string, string> {
   const vars: Record<string, string> = {};
-  const p = hexToHslTriplet(primary);
+  const p = themeTriplet(primary);
   if (p) {
     vars["--primary"] = p;
     vars["--primary-foreground"] = contrastForeground(primary);
     vars["--ring"] = p;
     vars["--primary-gradient-end"] = primaryGradientEnd(primary, secondary, mode) ?? p;
+    vars["--primary-gradient-foreground"] = gradientForeground(primary, secondary, mode);
     const tint = accentTint(primary, mode);
     if (tint) {
       vars["--accent"] = tint.accent;
       vars["--accent-foreground"] = tint.foreground;
     }
   }
-  const s = hexToHslTriplet(secondary);
+  const s = themeTriplet(secondary);
   if (s) {
     vars["--secondary"] = s;
     vars["--secondary-foreground"] = contrastForeground(secondary);

@@ -15,6 +15,8 @@ import { ErrorState } from "../shared/ErrorState";
 import { BrandSwitcher } from "./BrandSwitcher";
 import { usePermissions } from "@/hooks/usePermissions";
 import { SETTINGS_LINKS } from "@/lib/permissions";
+import { GLOBAL_SETTINGS_PATH } from "@/lib/global-mode";
+import { BrandMark } from "@/components/branding/BrandMark";
 import { roleDisplayLabel } from "@/lib/role-access";
 
 interface HeaderProps {
@@ -89,16 +91,19 @@ const UserMenu = memo(function UserMenu() {
   const dropdownRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { canAccess } = usePermissions();
+  const { canAccess, isGlobalMode } = usePermissions();
 
   // Get user info from response
   const user = data?.responseObject;
   const displayName = user?.fullname || "User";
-  // Label = "Superadmin" (platform) bila platform admin, diikuti nama role di brand aktif bila ada
+  // Label = "Superadmin" (platform) bila platform admin, diikuti nama role di brand aktif bila ada;
+  // mode Global → "Superadmin · Global".
   const role = roleDisplayLabel(user);
   const activeBrandName = user?.activeBrand?.name;
-  // Link "Pengaturan" ke sub-halaman settings pertama yang boleh dibuka
-  const settingsHref = SETTINGS_LINKS.find((link) => canAccess(link.access))?.href;
+  // Link "Pengaturan" ke sub-halaman settings pertama yang boleh dibuka; mode Global → Settings Global.
+  const settingsHref = isGlobalMode
+    ? GLOBAL_SETTINGS_PATH
+    : SETTINGS_LINKS.find((link) => canAccess(link.access))?.href;
   const initials = displayName
     .split(" ")
     .map((n: string) => n[0])
@@ -243,6 +248,9 @@ export function Header({ onMenuClick }: HeaderProps) {
         >
           <Menu className="h-5 w-5" />
         </Button>
+        <Link href="/dashboard" className="md:hidden min-w-0" aria-label="Dashboard">
+          <BrandMark size="sm" className="max-w-[9rem]" />
+        </Link>
         {/* <div className="hidden sm:block relative">
           <Input
             placeholder="Search anything..."

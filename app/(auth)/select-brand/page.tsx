@@ -2,10 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import Image from "next/image";
-import { Building2, Check, ChevronRight, Loader2 } from "lucide-react";
+import { Building2, Check, ChevronRight, Globe, Loader2 } from "lucide-react";
 import { isAuthenticated } from "@/lib/auth";
-import { usePermissions, useSwitchBrand } from "@/hooks/usePermissions";
+import { GLOBAL_SWITCH_ID, usePermissions, useSwitchBrand } from "@/hooks/usePermissions";
+import { BrandMark } from "@/components/branding/BrandMark";
 import { useCurrentUser } from "@/hooks/useAuth";
 import { SUPERADMIN_LABEL } from "@/lib/role-access";
 import { getApiErrorMessage } from "@/lib/utils";
@@ -42,11 +42,12 @@ export default function SelectBrandPage() {
 
 function BrandPicker() {
   const { refetch } = useCurrentUser();
-  const { brands, activeBrand, isLoading, isError } = usePermissions();
+  const { brands, activeBrand, isPlatformAdmin, isGlobalMode, isLoading, isError } = usePermissions();
   const { switchBrand, switchingId, isSwitching } = useSwitchBrand();
   const [error, setError] = useState<string | null>(null);
 
-  const handleSelect = async (brandId: string) => {
+  // brandId null = mode Global (hanya platform admin).
+  const handleSelect = async (brandId: string | null) => {
     setError(null);
     try {
       await switchBrand(brandId);
@@ -57,14 +58,7 @@ function BrandPicker() {
 
   return (
     <div className="w-full max-w-md rounded-2xl border p-8 flex flex-col items-center space-y-6 bg-card shadow-lg">
-      <Image
-        src={"https://albana-grosir.my.id/logo/albana-clodi-logo.svg"}
-        width={90}
-        height={90}
-        alt="logo"
-        style={{ width: "90px", height: "90px", objectFit: "contain" }}
-        priority
-      />
+      <BrandMark size="lg" stacked />
       <div className="text-center">
         <h1 className="text-2xl font-bold">Pilih Brand</h1>
         <p className="text-sm text-muted-foreground mt-1">
@@ -82,12 +76,37 @@ function BrandPicker() {
         <LoadingState />
       ) : isError ? (
         <ErrorState message="Gagal memuat daftar brand" onRetry={() => refetch()} />
-      ) : brands.length === 0 ? (
+      ) : brands.length === 0 && !isPlatformAdmin ? (
         <div className="w-full p-4 rounded-lg bg-warning/10 border border-warning/20 text-sm text-center">
           Akun Anda belum terdaftar di brand mana pun. Hubungi Brand Admin brand Anda.
         </div>
       ) : (
         <ul className="w-full space-y-2">
+          {isPlatformAdmin && (
+            <li>
+              <button
+                type="button"
+                onClick={() => handleSelect(null)}
+                disabled={isSwitching}
+                className="w-full flex items-center gap-3 rounded-xl border px-4 py-3 text-left transition-colors hover:bg-accent/80 disabled:opacity-60 disabled:cursor-not-allowed"
+              >
+                <div className="h-10 w-10 shrink-0 rounded-lg bg-primary/10 flex items-center justify-center">
+                  <Globe className="h-5 w-5 text-primary" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-semibold truncate">Global (Superadmin)</p>
+                  <p className="text-xs text-muted-foreground truncate">Kelola brand dan pengaturan global</p>
+                </div>
+                {switchingId === GLOBAL_SWITCH_ID ? (
+                  <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                ) : isGlobalMode ? (
+                  <Check className="h-4 w-4 text-success" />
+                ) : (
+                  <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                )}
+              </button>
+            </li>
+          )}
           {brands.map((brand) => {
             const isActive = activeBrand?.id === brand.id;
             const isThisSwitching = switchingId === brand.id;

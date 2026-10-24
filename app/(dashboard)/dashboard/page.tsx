@@ -6,9 +6,16 @@ import { FilterButtons, FilterType } from "@/components/dashboards/FilterButton"
 import { QuickActions } from "@/components/dashboards/QuickActions";
 import { StatsGrid } from "@/components/dashboards/StatGrid";
 import { usePermissions } from "@/hooks/usePermissions";
+import { GlobalDashboard } from "@/components/platform/GlobalDashboard";
 
 
 export default function DashboardPage() {
+  const { isGlobalMode } = usePermissions();
+  // Mode Global (Superadmin tanpa brand): ringkasan brand, tanpa statistik brand.
+  return isGlobalMode ? <GlobalDashboard /> : <BrandDashboard />;
+}
+
+function BrandDashboard() {
   const [filter, setFilter] = useState<FilterType>("Today");
   const { can } = usePermissions();
   // Statistik penjualan bersumber dari laporan order

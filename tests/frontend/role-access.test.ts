@@ -64,6 +64,10 @@ describe("batas pemberian hak (UI)", () => {
     assert.equal(roleDisplayLabel({ isPlatformAdmin: false, role: "Brand User" }), "Brand User");
     assert.equal(roleDisplayLabel({ isPlatformAdmin: false, role: null }), "-");
     assert.equal(roleDisplayLabel(undefined), "-");
+    // Mode Global (platform admin tanpa brand aktif).
+    assert.equal(roleDisplayLabel({ isPlatformAdmin: true, role: null, mode: "global" }), "Superadmin · Global");
+    assert.equal(roleDisplayLabel({ isPlatformAdmin: true, role: null, mode: "brand" }), "Superadmin");
+    assert.equal(roleDisplayLabel({ isPlatformAdmin: false, role: null, mode: "global" }), "-");
   });
 
   it("slug brand: huruf kecil, angka, tanda hubung", () => {

@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useCurrentUser } from "@/hooks/useAuth";
 import { saveToken } from "@/lib/auth";
 import { hasAccess, type AccessRule } from "@/lib/permissions";
+import { isGlobalMode, type SessionContext } from "@/lib/global-mode";
 import { requestSwitchBrand } from "@/lib/services/brand.service";
 import type { BrandRef, UserBrand } from "@/types/api";
 
@@ -20,6 +21,10 @@ export interface PermissionsState {
     activeBrand: BrandRef | null;
     brands: UserBrand[];
     role: string | null;
+    /** Platform admin tanpa brand aktif (mode Global). */
+    isGlobalMode: boolean;
+    /** Konteks untuk aturan murni lib/global-mode. */
+    session: SessionContext;
     isLoading: boolean;
     isError: boolean;
 }
@@ -37,24 +42,35 @@ export function usePermissions(): PermissionsState {
         [permissions, isPlatformAdmin]
     );
 
+    const activeBrand = user?.activeBrand ?? null;
+    const session = useMemo<SessionContext>(
+        () => ({ isPlatformAdmin, hasActiveBrand: activeBrand !== null, permissions }),
+        [isPlatformAdmin, activeBrand, permissions]
+    );
+
     return useMemo(
         () => ({
             can,
             canAccess,
             permissions,
             isPlatformAdmin,
-            activeBrand: user?.activeBrand ?? null,
+            activeBrand,
             brands: user?.brands ?? NO_BRANDS,
             role: user?.role ?? null,
+            isGlobalMode: Boolean(user) && isGlobalMode(session),
+            session,
             isLoading,
             isError,
         }),
-        [can, canAccess, permissions, isPlatformAdmin, user, isLoading, isError]
+        [can, canAccess, permissions, isPlatformAdmin, activeBrand, user, session, isLoading, isError]
     );
 }
 
+/** Kunci `switchingId` untuk pindah ke mode Global (`brandId: null`). */
+export const GLOBAL_SWITCH_ID = "global";
+
 /**
- * Ganti brand aktif: simpan token baru, kosongkan cache React Query, lalu muat ulang ke `redirectTo` (default /dashboard).
+ * Ganti brand aktif (`null` = mode Global, hanya platform admin): simpan token baru, kosongkan cache React Query, lalu muat ulang ke `redirectTo` (default /dashboard).
  * Dipakai navigasi penuh (bukan router.push) agar semua komponen yang sudah ter-mount (Header, Sidebar)
  * ikut memuat data brand baru — observer React Query lama tidak refetch setelah `queryClient.clear()`.
  */
@@ -63,8 +79,8 @@ export function useSwitchBrand() {
     const [switchingId, setSwitchingId] = useState<string | null>(null);
 
     const switchBrand = useCallback(
-        async (brandId: string, redirectTo = "/dashboard"): Promise<void> => {
-            setSwitchingId(brandId);
+        async (brandId: string | null, redirectTo = "/dashboard"): Promise<void> => {
+            setSwitchingId(brandId ?? GLOBAL_SWITCH_ID);
             try {
                 const token = await requestSwitchBrand(brandId);
                 saveToken(token);

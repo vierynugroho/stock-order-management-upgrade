@@ -6,6 +6,8 @@ import type { ApiMember, ApiRole } from "@/types/api";
 export const BRAND_ADMIN_ROLE_NAME = "Brand Admin";
 /** Label level platform (users.isPlatformAdmin), bukan role per brand. */
 export const SUPERADMIN_LABEL = "Superadmin";
+/** Label Superadmin di mode Global (tanpa brand aktif). */
+export const GLOBAL_MODE_LABEL = `${SUPERADMIN_LABEL} · Global`;
 export const NOT_OWNED_PERMISSION_TITLE = "Anda tidak memiliki izin ini";
 
 /** Konteks pelaku (dari `usePermissions`). */
@@ -21,10 +23,13 @@ export const actorIsBrandAdmin = (actor: ActorContext) => actor.isPlatformAdmin 
 
 /**
  * Label role untuk Header/Profil/Dashboard: "Superadmin" (level platform) didahulukan, diikuti role di brand aktif
- * bila ada (mis. "Superadmin · Brand Admin"); selain itu nama role brand, atau "-".
+ * bila ada (mis. "Superadmin · Brand Admin"), atau "Superadmin · Global" di mode Global; selain itu nama role brand, atau "-".
  */
-export function roleDisplayLabel(user: Pick<ActorContext, "isPlatformAdmin" | "role"> | null | undefined): string {
+export function roleDisplayLabel(
+  user: (Pick<ActorContext, "isPlatformAdmin" | "role"> & { mode?: "global" | "brand" }) | null | undefined
+): string {
   if (!user) return "-";
+  if (user.isPlatformAdmin && user.mode === "global") return GLOBAL_MODE_LABEL;
   if (user.isPlatformAdmin) return user.role ? `${SUPERADMIN_LABEL} · ${user.role}` : SUPERADMIN_LABEL;
   return user.role || "-";
 }

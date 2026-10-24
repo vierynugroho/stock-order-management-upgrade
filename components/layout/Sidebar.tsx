@@ -13,18 +13,22 @@ import {
   Settings,
   ChevronDown,
   X,
-  Sparkles,
   ShieldCheck,
   Building2,
+  Globe,
+  Palette,
 } from "lucide-react";
 import { useState, useCallback, memo, useMemo } from "react";
-import Image from "next/image";
 import { usePermissions } from "@/hooks/usePermissions";
+import { BrandMark } from "@/components/branding/BrandMark";
+import { GLOBAL_MODE_LABEL } from "@/lib/role-access";
+import { GLOBAL_SETTINGS_PATH, navItemVisible, PLATFORM_BRANDS_PATH } from "@/lib/global-mode";
 import {
   REPORT_PERMISSIONS,
   ROLE_ACCESS_PERMISSIONS,
   SETTINGS_LINKS,
   SETTINGS_PERMISSIONS,
+  hasAccess,
   type AccessRule,
   type NavLink,
 } from "@/lib/permissions";
@@ -86,9 +90,17 @@ const menuSections: MenuSection[] = [
       },
       {
         title: "Superadmin",
-        href: "/platform/brands",
+        href: PLATFORM_BRANDS_PATH,
         icon: Building2,
         color: "text-cyan",
+        access: { platformAdmin: true },
+      },
+      // Hanya tampil di mode Global (lib/global-mode.ts).
+      {
+        title: "Settings Global",
+        href: GLOBAL_SETTINGS_PATH,
+        icon: Palette,
+        color: "text-purple",
         access: { platformAdmin: true },
       },
     ],
@@ -228,25 +240,28 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
     setExpandedMenu((prev) => (prev === href ? null : href));
   }, []);
 
-  // Menu & sub-menu disaring sesuai permission brand aktif; section kosong disembunyikan.
-  const { canAccess } = usePermissions();
+  // Menu & sub-menu disaring sesuai permission brand aktif (mode Global: Dashboard, Superadmin, Settings Global);
+  // section kosong disembunyikan.
+  const { session, isGlobalMode, activeBrand } = usePermissions();
   const visibleSections = useMemo(
     () =>
       menuSections
         .map((section) => ({
           ...section,
           items: section.items
-            .filter((item) => canAccess(item.access))
-            .map((item) =>
-              item.submenu
-                ? { ...item, submenu: item.submenu.filter((sub) => canAccess(sub.access)) }
-                : item
-            )
+            .filter((item) => navItemVisible(item, session))
+            .map((item) => {
+              if (isGlobalMode && item.href === "/dashboard") return { ...item, title: "Dashboard Global", icon: Globe };
+              return item.submenu
+                ? { ...item, submenu: item.submenu.filter((sub) => hasAccess(sub.access, session)) }
+                : item;
+            })
             .filter((item) => !item.submenu || item.submenu.length > 0),
         }))
         .filter((section) => section.items.length > 0),
-    [canAccess]
+    [session, isGlobalMode]
   );
+  const subtitle = isGlobalMode ? GLOBAL_MODE_LABEL : activeBrand?.name ?? null;
 
   return (
     <>
@@ -265,29 +280,8 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
         )}
       >
         <div className="flex h-16 items-center justify-between border-b px-5">
-          <Link href="/dashboard" className="flex items-center gap-3 group">
-            <div className="relative">
-              {/* <div className="h-10 w-10 rounded-xl gradient-primary shadow-lg shadow-primary/25 flex items-center justify-center"> */}
-              {/* <span className="text-lg font-bold text-white">A</span> */}
-              <Image
-                src={"https://albana-grosir.my.id/logo/albana-clodi-logo.svg"}
-                height={45}
-                width={45}
-                alt="logo"
-                style={{ width: "45px", height: "45px", objectFit: "contain" }}
-                priority
-              />
-              {/* </div> */}
-              <Sparkles className="absolute -top-1 -right-1 h-4 w-4 text-warning animate-pulse-subtle" />
-            </div>
-            <div>
-              <p className="text-base font-bold tracking-tight gradient-text">
-                AlbanaGrosir
-              </p>
-              <p className="text-[11px] text-muted-foreground">
-                Stock Management
-              </p>
-            </div>
+          <Link href="/dashboard" className="min-w-0 group">
+            <BrandMark size="md" subtitle={subtitle} />
           </Link>
           <button
             onClick={onClose}

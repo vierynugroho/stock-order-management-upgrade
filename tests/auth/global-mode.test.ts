@@ -124,6 +124,12 @@ describe("mode Global superadmin & branding", () => {
     assert.equal((await switchBrand(adminToken, { brandId: "bukan-uuid" })).status, 400);
   });
 
+  it("token mode Global platform admin di route ber-brand → 403 Brand aktif belum dipilih", async () => {
+    const res = await call(shopRoute.GET, { url: "/api/shop", token: tokenFor(superId, null) });
+    assert.equal(res.status, 403);
+    assert.equal(res.body.message, "Brand aktif belum dipilih");
+  });
+
   it("GET /api/app-settings/public tanpa token → nama, logo, warna", async () => {
     const res = await call(appSettingsPublicRoute.GET, { url: "/api/app-settings/public" });
     assert.equal(res.status, 200);
@@ -185,6 +191,9 @@ describe("mode Global superadmin & branding", () => {
       { appName: null },
       { logo: "javascript:alert(1)" },
       { logo: "ftp://x.test/a.png" },
+      { logo: "//evil.test/x.png" },
+      { logo: "/\\evil.test/x.png" },
+      { logo: "/uploads\\..\\x.png" },
     ]) {
       const res = await patchSettings(token, json);
       assert.equal(res.status, 400, JSON.stringify(json));
@@ -227,7 +236,13 @@ describe("mode Global superadmin & branding", () => {
     assert.equal(row.logo, "/uploads/brands/x/logo-1.webp");
     assert.equal((await current(token)).branding.primaryLight, DEFAULT_APP_SETTINGS.primaryLight);
 
-    for (const json of [{ primaryLight: "blue" }, { secondaryDark: "#ABC" }, { logo: "javascript:alert(1)" }]) {
+    for (const json of [
+      { primaryLight: "blue" },
+      { secondaryDark: "#ABC" },
+      { logo: "javascript:alert(1)" },
+      { logo: "//evil.test/x.png" },
+      { logo: "/\\evil.test/x.png" },
+    ]) {
       assert.equal((await patchShop(token, json)).status, 400, JSON.stringify(json));
     }
     assert.equal((await patchShop(token, { logo: null })).status, 200);

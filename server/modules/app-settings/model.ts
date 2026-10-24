@@ -26,7 +26,9 @@ export const LogoUrlSchema = z
 	.string()
 	.trim()
 	.max(2048, "URL logo terlalu panjang")
-	.refine((v) => /^https?:\/\/[^\s]+$/i.test(v) || /^\/(?!\/)[^\s]*$/.test(v), "URL logo tidak valid");
+	// Root-relative: tidak boleh diawali "//" atau "/\" (browser memperlakukannya sebagai URL protocol-relative ke host
+	// lain) dan tanpa backslash sama sekali.
+	.refine((v) => /^https?:\/\/[^\s\\]+$/i.test(v) || /^\/(?![/\\])[^\s\\]*$/.test(v), "URL logo tidak valid");
 
 /** Nilai warna opsional untuk update: hex, atau null / "" (kembali ke default). */
 export const OptionalColorSchema = z.union([HexColorSchema, z.literal(""), z.null()]).optional();

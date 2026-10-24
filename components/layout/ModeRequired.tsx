@@ -7,6 +7,10 @@ import { usePermissions, useSwitchBrand } from "@/hooks/usePermissions";
 import { getApiErrorMessage } from "@/lib/utils";
 import { SUPERADMIN_LABEL } from "@/lib/role-access";
 
+/** `redirectTo` (pathname) + query string & hash halaman saat ini, dibaca saat diklik. */
+const withCurrentQuery = (redirectTo: string) =>
+  typeof window === "undefined" ? redirectTo : `${redirectTo}${window.location.search}${window.location.hash}`;
+
 function ErrorBanner({ message }: { message: string | null }) {
   if (!message) return null;
   return (
@@ -18,7 +22,7 @@ function ErrorBanner({ message }: { message: string | null }) {
 
 /**
  * Mode Global membuka rute data brand: tampilkan daftar brand; memilih brand berpindah brand lalu kembali ke
- * `redirectTo` (halaman yang tadi dibuka). Tidak memanggil API brand sehingga tidak ada redirect loop.
+ * `redirectTo` (halaman yang tadi dibuka, termasuk query string). Tidak memanggil API brand sehingga tidak ada redirect loop.
  */
 export function BrandRequired({ redirectTo }: { redirectTo: string }) {
   const { brands } = usePermissions();
@@ -28,7 +32,7 @@ export function BrandRequired({ redirectTo }: { redirectTo: string }) {
   const select = async (brandId: string) => {
     setError(null);
     try {
-      await switchBrand(brandId, redirectTo);
+      await switchBrand(brandId, withCurrentQuery(redirectTo));
     } catch (err) {
       setError(getApiErrorMessage(err, "Gagal memilih brand"));
     }
@@ -84,7 +88,7 @@ export function GlobalModeRequired({ redirectTo }: { redirectTo: string }) {
   const toGlobal = async () => {
     setError(null);
     try {
-      await switchBrand(null, redirectTo);
+      await switchBrand(null, withCurrentQuery(redirectTo));
     } catch (err) {
       setError(getApiErrorMessage(err, "Gagal pindah ke mode Global"));
     }

@@ -6,6 +6,7 @@ import { Building2, Check, ChevronRight, Globe, Loader2 } from "lucide-react";
 import { isAuthenticated } from "@/lib/auth";
 import { GLOBAL_SWITCH_ID, usePermissions, useSwitchBrand } from "@/hooks/usePermissions";
 import { BrandMark } from "@/components/branding/BrandMark";
+import { afterSelectPath, nextFromSearch } from "@/lib/global-mode";
 import { useCurrentUser } from "@/hooks/useAuth";
 import { SUPERADMIN_LABEL } from "@/lib/role-access";
 import { getApiErrorMessage } from "@/lib/utils";
@@ -45,12 +46,14 @@ function BrandPicker() {
   const { brands, activeBrand, isPlatformAdmin, isGlobalMode, isLoading, isError } = usePermissions();
   const { switchBrand, switchingId, isSwitching } = useSwitchBrand();
   const [error, setError] = useState<string | null>(null);
+  // Halaman tujuan (?next=, path + query) dari RouteGuard / interceptor API. BrandPicker hanya dirender di klien.
+  const [next] = useState(() => nextFromSearch(window.location.search));
 
   // brandId null = mode Global (hanya platform admin).
   const handleSelect = async (brandId: string | null) => {
     setError(null);
     try {
-      await switchBrand(brandId);
+      await switchBrand(brandId, afterSelectPath(brandId === null ? "global" : "brand", next));
     } catch (err) {
       setError(getApiErrorMessage(err, "Gagal memilih brand"));
     }

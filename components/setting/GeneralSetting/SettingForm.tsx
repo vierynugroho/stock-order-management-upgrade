@@ -76,10 +76,12 @@ export default function SettingForm() {
         name: values.storeName,
         phoneNumber: values.phone,
         address: values.address,
-        // Field opsional kosong tidak dikirim (seperti alur form-data sebelumnya; email "" ditolak server).
-        ...(values.description ? { description: values.description } : {}),
+        // Deskripsi & owner selalu dikirim: "" mengosongkannya (skema shop menerima string, menolak null).
+        // Email hanya bila diisi: skema shop menolak "" dan null (`z.string().email().optional()`), jadi email belum
+        // bisa dikosongkan tanpa perubahan server.
+        description: values.description ?? "",
+        owner: values.owner ?? "",
         ...(values.email ? { email: values.email } : {}),
-        ...(values.owner ? { owner: values.owner } : {}),
         logo,
         ...buildColorPatch(colors),
       });

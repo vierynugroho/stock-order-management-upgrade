@@ -79,15 +79,15 @@ export function BrandForm({ onDone }: BrandFormProps) {
       <CardContent>
         <form onSubmit={handleSubmit(onSubmit)} className="grid gap-4 sm:grid-cols-2">
           <FormFieldWrapper label="Nama" required error={errors.name?.message}>
-            <Input placeholder="Mis. Albana Bandung" error={Boolean(errors.name)} {...register("name")} />
+            <Input placeholder="Mis. Toko Contoh Bandung" error={Boolean(errors.name)} {...register("name")} />
           </FormFieldWrapper>
           <FormFieldWrapper
             label="Slug"
             required
             error={errors.slug?.message}
-            helper="Huruf kecil, angka, dan tanda hubung (mis. albana-bandung)"
+            helper="Huruf kecil, angka, dan tanda hubung (mis. toko-contoh-bandung)"
           >
-            <Input placeholder="albana-bandung" error={Boolean(errors.slug)} {...register("slug")} />
+            <Input placeholder="toko-contoh-bandung" error={Boolean(errors.slug)} {...register("slug")} />
           </FormFieldWrapper>
           <FormFieldWrapper label="Email" error={errors.email?.message}>
             <Input type="email" placeholder="opsional" error={Boolean(errors.email)} {...register("email")} />

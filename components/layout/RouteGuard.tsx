@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { usePermissions } from "@/hooks/usePermissions";
-import { routeGuardDecision } from "@/lib/global-mode";
+import { routeGuardDecision, selectBrandUrl } from "@/lib/global-mode";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { AccessDenied } from "@/components/shared/AccessDenied";
@@ -25,9 +25,10 @@ export function RouteGuard({ children }: { children: React.ReactNode }) {
   const decision = isLoading || isError ? null : routeGuardDecision(pathname, session);
 
   useEffect(() => {
-    if (decision === "select-brand") router.replace("/select-brand");
+    // Halaman tujuan (path + query) dibawa sebagai ?next= agar kembali ke sana setelah memilih brand.
+    if (decision === "select-brand") router.replace(selectBrandUrl(`${pathname}${window.location.search}`));
     else if (decision === "redirect-dashboard") router.replace("/dashboard");
-  }, [decision, router]);
+  }, [decision, router, pathname]);
 
   if (isError) {
     return <ErrorState message="Gagal memuat data akun Anda" onRetry={() => refetch()} />;

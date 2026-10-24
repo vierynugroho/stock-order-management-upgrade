@@ -2,7 +2,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  afterSelectPath,
   GLOBAL_SETTINGS_PATH,
+  nextFromSearch,
+  safeRedirectPath,
+  selectBrandUrl,
   isGlobalMode,
   isGlobalPage,
   navItemVisible,
@@ -88,5 +92,32 @@ describe("postLoginPath", () => {
     assert.equal(postLoginPath({ isPlatformAdmin: false, hasActiveBrand: true }), "/dashboard");
     assert.equal(postLoginPath({ isPlatformAdmin: true, hasActiveBrand: false }), "/dashboard");
     assert.equal(postLoginPath({ isPlatformAdmin: false, hasActiveBrand: false }), "/select-brand");
+  });
+});
+
+describe("redirect setelah pilih brand (query string dipertahankan)", () => {
+  it("safeRedirectPath: hanya path relatif same-origin", () => {
+    assert.equal(safeRedirectPath("/orders?status=PAID&page=2"), "/orders?status=PAID&page=2");
+    assert.equal(safeRedirectPath("/products/abc#x"), "/products/abc#x");
+    for (const bad of ["//evil.test/x", "/\\evil.test", "https://evil.test", "javascript:alert(1)", "orders", "", null, undefined]) {
+      assert.equal(safeRedirectPath(bad as string), null, String(bad));
+    }
+  });
+
+  it("selectBrandUrl membawa target sebagai ?next=; nextFromSearch membacanya kembali", () => {
+    assert.equal(selectBrandUrl("/orders?status=PAID&page=2"), "/select-brand?next=%2Forders%3Fstatus%3DPAID%26page%3D2");
+    assert.equal(selectBrandUrl("/select-brand?next=%2Fx"), "/select-brand");
+    assert.equal(selectBrandUrl("/dashboard"), "/select-brand");
+    assert.equal(selectBrandUrl("//evil.test"), "/select-brand");
+    assert.equal(nextFromSearch("?next=%2Forders%3Fstatus%3DPAID%26page%3D2"), "/orders?status=PAID&page=2");
+    assert.equal(nextFromSearch("?next=%2F%2Fevil.test"), null);
+    assert.equal(nextFromSearch(""), null);
+  });
+
+  it("target setelah memilih: brand → next (default /dashboard); Global → next hanya bila halaman Global", () => {
+    assert.equal(afterSelectPath("brand", "/orders?page=2"), "/orders?page=2");
+    assert.equal(afterSelectPath("brand", null), "/dashboard");
+    assert.equal(afterSelectPath("global", "/platform/settings?tab=a"), "/platform/settings?tab=a");
+    assert.equal(afterSelectPath("global", "/orders?page=2"), "/dashboard");
   });
 });

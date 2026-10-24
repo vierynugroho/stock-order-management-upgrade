@@ -58,3 +58,29 @@ export function navItemVisible(item: { href: string; access?: AccessRule }, ctx:
 /** Setelah login: brand aktif atau Superadmin (mode Global) → dashboard; user biasa tanpa brand → pilih brand. */
 export const postLoginPath = (ctx: Pick<SessionContext, "isPlatformAdmin" | "hasActiveBrand">) =>
   ctx.hasActiveBrand || ctx.isPlatformAdmin ? GLOBAL_DASHBOARD_PATH : "/select-brand";
+
+export const SELECT_BRAND_PATH = "/select-brand";
+
+/** Target redirect yang aman: path relatif same-origin (diawali "/" tetapi bukan "//" atau "/\"), tanpa spasi. */
+export function safeRedirectPath(raw: string | null | undefined): string | null {
+  if (typeof raw !== "string") return null;
+  return /^\/(?![/\\])[^\s\\]*$/.test(raw) ? raw : null;
+}
+
+/** URL /select-brand yang membawa halaman tujuan (path + query) sebagai `?next=`; dashboard/pemilih brand tanpa target. */
+export function selectBrandUrl(target: string): string {
+  const safe = safeRedirectPath(target);
+  const path = safe?.split(/[?#]/)[0];
+  if (!safe || path === GLOBAL_DASHBOARD_PATH || path === SELECT_BRAND_PATH) return SELECT_BRAND_PATH;
+  return `${SELECT_BRAND_PATH}?next=${encodeURIComponent(safe)}`;
+}
+
+/** Baca `next` dari query string /select-brand (null bila tidak ada / tidak aman). */
+export const nextFromSearch = (search: string) => safeRedirectPath(new URLSearchParams(search).get("next"));
+
+/** Tujuan setelah memilih: brand → `next` atau dashboard; Global → `next` hanya bila halaman itu terbuka di mode Global. */
+export function afterSelectPath(choice: "brand" | "global", next: string | null): string {
+  if (!next) return GLOBAL_DASHBOARD_PATH;
+  if (choice === "global" && !isGlobalPage(next.split(/[?#]/)[0])) return GLOBAL_DASHBOARD_PATH;
+  return next;
+}

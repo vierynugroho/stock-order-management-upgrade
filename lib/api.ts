@@ -1,5 +1,6 @@
 // lib/api.ts
 import axios, { AxiosResponse, InternalAxiosRequestConfig } from "axios";
+import { selectBrandUrl } from "@/lib/global-mode";
 
 // API sekarang berada di Next.js route handlers (app/api), default ke same-origin /api
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "/api";
@@ -55,7 +56,7 @@ api.interceptors.response.use(
       typeof window !== "undefined" &&
       window.location.pathname !== "/select-brand"
     ) {
-      window.location.href = "/select-brand";
+      window.location.href = selectBrandUrl(`${window.location.pathname}${window.location.search}`);
     }
     return Promise.reject(error);
   }

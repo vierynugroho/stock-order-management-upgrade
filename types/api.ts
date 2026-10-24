@@ -646,8 +646,13 @@ export interface ApiShop {
     email?: string;
     address: string;
     owner?: string;
-    logo?: string;
+    logo?: string | null;
     banner?: string;
+    /** Warna tema brand (hex #RRGGBB); null = pakai default global. */
+    primaryLight?: string | null;
+    secondaryLight?: string | null;
+    primaryDark?: string | null;
+    secondaryDark?: string | null;
     createdAt: string;
     updatedAt: string;
 }
@@ -832,14 +837,52 @@ export interface CurrentUser {
     /** Kode permission di brand aktif. */
     permissions: string[];
     activeBrand: BrandRef | null;
+    /** "global" = tanpa brand aktif (Superadmin di mode Global, atau user yang belum memilih brand). */
+    mode: "global" | "brand";
+    /** Branding efektif: brand aktif bila diisi, per field fallback ke pengaturan global (app_settings). */
+    branding: Branding;
     brands: UserBrand[];
 }
+
+/** Nama aplikasi, logo (URL atau null), dan warna tema hex #RRGGBB. */
+export interface Branding {
+    appName: string;
+    logo: string | null;
+    primaryLight: string;
+    secondaryLight: string;
+    primaryDark: string;
+    secondaryDark: string;
+}
+
+/** GET/PATCH /api/app-settings (platform admin). */
+export interface AppSettings extends Branding {
+    updatedAt: string;
+}
+
+/** PATCH /api/app-settings: field opsional; warna null = kembali ke default, logo null = hapus. */
+export interface UpdateAppSettingsPayload {
+    appName?: string;
+    logo?: string | null;
+    primaryLight?: string | null;
+    secondaryLight?: string | null;
+    primaryDark?: string | null;
+    secondaryDark?: string | null;
+}
+
+export type AppSettingsResponse = ApiResponse<AppSettings>;
+export type PublicAppSettingsResponse = ApiResponse<Branding>;
+export type UploadLogoResponse = ApiResponse<{ url: string }>;
 
 export type CurrentUserResponse = ApiResponse<CurrentUser>;
 
 export type LoginResponse = ApiResponse<{ token: string; brands: UserBrand[] }>;
 
 export type SwitchBrandResponse = ApiResponse<{ token: string }>;
+
+/** POST /api/auth/switch-brand: `brandId: null` = kembali ke mode Global (hanya platform admin). */
+export interface SwitchBrandPayload {
+    brandId: string | null;
+}
 
 export interface UpdateProfilePayload {
     fullname?: string;

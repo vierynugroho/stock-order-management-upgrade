@@ -22,7 +22,7 @@ import { basePrisma } from "../../server/config/prisma";
 import { runWithContext } from "../../server/http/context";
 import { reportService, sumOrdersFinalPrice } from "../../server/modules/report/service";
 import { migrateTestDb } from "../helpers/db";
-import { call, loginAs, tokenFor } from "../helpers/http";
+import { call, loginToBrand, tokenFor } from "../helpers/http";
 
 const SUPERADMIN = { email: "superadmin@albana.com", password: "superadmin-albana-clodi-250425" };
 const NOT_IN_BRAND = "Data tidak ditemukan di brand aktif";
@@ -122,7 +122,8 @@ describe("isolasi lintas brand", () => {
     const defaultBrand = await base.brand.findUniqueOrThrow({ where: { slug: "albana-clodi" } });
     defaultBrandId = defaultBrand.id;
     defaultBrandName = defaultBrand.name;
-    ownerA = await loginAs(SUPERADMIN.email, SUPERADMIN.password);
+    // Superadmin mulai di mode Global; masuk ke brand default (di sana ia anggota Brand Admin).
+    ownerA = await loginToBrand(SUPERADMIN.email, SUPERADMIN.password, defaultBrandId);
 
     // Brand B + Brand Admin B (semua permission)
     brandB = (await base.brand.create({ data: { name: "Brand B Cross", slug: "brand-b-cross", owner: "Owner B" } })).id;
@@ -197,6 +198,9 @@ describe("isolasi lintas brand", () => {
       "platform/brands/route.ts": { GET: "platform", POST: "platform" },
       "platform/brands/[id]/members/route.ts": { POST: "platform" },
       "platform/brands/[id]/roles/route.ts": { GET: "platform" },
+      // Pengaturan global: publik untuk halaman login, ubah hanya platform admin (tanpa brand).
+      "app-settings/public/route.ts": { GET: "none" },
+      "app-settings/route.ts": { GET: "platform", PATCH: "platform" },
     };
     for (const x of ["expenses", "orders", "payments-transactions", "products-sold", "products", "transactions"]) {
       expected[`reports/${x}/route.ts`] = { GET: `report.${x}.view` };

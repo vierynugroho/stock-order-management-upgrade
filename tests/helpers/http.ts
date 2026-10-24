@@ -3,6 +3,7 @@
 import "./testEnv";
 import { NextRequest } from "next/server";
 import { POST as loginRoute } from "../../app/api/auth/login/route";
+import { POST as switchBrandRoute } from "../../app/api/auth/switch-brand/route";
 import { signToken } from "../../server/http/auth";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -54,4 +55,15 @@ export async function loginAs(email: string, password: string): Promise<string> 
 /** Terbitkan token langsung (tanpa login) untuk user & brand aktif tertentu. */
 export function tokenFor(userId: string, activeBrandId: string | null): string {
   return signToken({ id: userId, activeBrandId });
+}
+
+/**
+ * Login lalu pindah ke brand `brandId` lewat `POST /api/auth/switch-brand` (mis. Superadmin, yang selalu mulai di
+ * mode Global tanpa brand).
+ */
+export async function loginToBrand(email: string, password: string, brandId: string): Promise<string> {
+  const token = await loginAs(email, password);
+  const res = await call(switchBrandRoute, { url: "/api/auth/switch-brand", token, json: { brandId } });
+  if (res.status !== 200) throw new Error(`switch-brand ${email} gagal: ${res.status} ${JSON.stringify(res.body)}`);
+  return res.body.responseObject.token as string;
 }

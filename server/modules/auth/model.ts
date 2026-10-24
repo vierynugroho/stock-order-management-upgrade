@@ -9,7 +9,8 @@ export const LoginSchema = z.object({
 
 export const SwitchBrandSchema = z.object({
 	body: z.object({
-		brandId: z.string().uuid("brandId tidak valid"),
+		// null = kembali ke mode Global (hanya platform admin).
+		brandId: z.string({ required_error: "brandId wajib diisi" }).uuid("brandId tidak valid").nullable(),
 	}),
 });
 

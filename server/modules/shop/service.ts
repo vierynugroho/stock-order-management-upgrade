@@ -1,7 +1,24 @@
 import { ServiceResponse } from "@/server/common/models/serviceResponse";
 import { basePrisma } from "@/server/config/prisma";
 import { StatusCodes } from "http-status-codes";
+import { BRANDING_COLOR_FIELDS } from "@/server/modules/app-settings/model";
 import type { CreateShopSettingType, UpdateShopSettingType } from "./model";
+
+type BrandingUpdate = Partial<Record<(typeof BRANDING_COLOR_FIELDS)[number] | "logo", string | null>>;
+
+/**
+ * Field branding yang dikirim: string → disimpan; null / "" → NULL (warna/logo global); tidak dikirim → tetap. Logo
+ * berupa file (alur lama) diabaikan.
+ */
+const brandingUpdate = (body: UpdateShopSettingType["body"]): BrandingUpdate => {
+  const data: BrandingUpdate = {};
+  if (typeof body.logo === "string" || body.logo === null) data.logo = body.logo || null;
+  for (const field of BRANDING_COLOR_FIELDS) {
+    const value = body[field];
+    if (value !== undefined) data[field] = value || null;
+  }
+  return data;
+};
 
 // Profil toko = baris Brand aktif (tabel shop_settings dibekukan). Bentuk respons sama dengan ShopSetting lama.
 const SHOP_FIELDS = {
@@ -14,11 +31,15 @@ const SHOP_FIELDS = {
   owner: true,
   logo: true,
   banner: true,
+  primaryLight: true,
+  secondaryLight: true,
+  primaryDark: true,
+  secondaryDark: true,
   createdAt: true,
   updatedAt: true,
 } as const;
 
-// Upload S3 dinonaktifkan: seperti sebelumnya, logo dan banner selalu diisi URL bawaan saat create/update.
+// Banner: seperti sebelumnya selalu diisi URL bawaan saat create/update. Logo kini URL dari POST /api/uploads/logo.
 const DEFAULT_IMAGE_URL = "https://albana-grosir.my.id/images/logo/albana-clodi-logo.svg";
 
 class ShopService {
@@ -63,8 +84,8 @@ class ShopService {
           phoneNumber: updateData.phoneNumber,
           address: updateData.address,
           owner: updateData.owner,
-          logo: DEFAULT_IMAGE_URL,
           banner: DEFAULT_IMAGE_URL,
+          ...brandingUpdate(updateData),
         },
         select: SHOP_FIELDS,
       });

@@ -3,6 +3,7 @@ import { basePrisma } from "@/server/config/prisma";
 import { type AuthUser, signToken } from "@/server/http/auth";
 import { type BrandAccess, listBrands, resolveAccess } from "@/server/rbac/access";
 import { SUPERADMIN_ROLE_LABEL } from "@/server/rbac/catalog";
+import { effectiveBranding } from "@/server/modules/app-settings/service";
 import bcrypt from "bcrypt";
 import { StatusCodes } from "http-status-codes";
 import type { LoginType, UpdateProfileType } from "./model";
@@ -20,8 +21,9 @@ class AuthService {
 			}
 
 			const brands = await listBrands(user);
-			// Satu brand: langsung aktif. Lebih dari satu (atau nol): frontend menampilkan pemilih brand.
-			const activeBrandId = brands.length === 1 ? brands[0].id : null;
+			// Platform admin selalu mulai di mode Global (tanpa brand). User biasa: satu brand → langsung aktif; lebih
+			// dari satu (atau nol) → frontend menampilkan pemilih brand.
+			const activeBrandId = !user.isPlatformAdmin && brands.length === 1 ? brands[0].id : null;
 			const token = signToken({ id: user.id, activeBrandId });
 
 			return ServiceResponse.success("Login berhasil", { token, brands }, StatusCodes.OK);
@@ -31,8 +33,17 @@ class AuthService {
 		}
 	}
 
-	/** Terbitkan token baru dengan brand aktif `brandId`; hanya anggota brand atau platform admin. */
-	public async switchBrand(user: AuthUser, brandId: string) {
+	/**
+	 * Terbitkan token baru dengan brand aktif `brandId`; hanya anggota brand atau platform admin. `null` = kembali ke
+	 * mode Global (token tanpa brand), hanya untuk platform admin.
+	 */
+	public async switchBrand(user: AuthUser, brandId: string | null) {
+		if (brandId === null) {
+			if (!user.isPlatformAdmin) {
+				return ServiceResponse.failure("Forbidden - hanya platform admin", null, StatusCodes.FORBIDDEN);
+			}
+			return ServiceResponse.success("Berhasil masuk mode Global", { token: signToken({ id: user.id, activeBrandId: null }) });
+		}
 		const access = await resolveAccess(user, brandId);
 		if (!access) {
 			return ServiceResponse.failure("Forbidden - bukan anggota brand ini", null, StatusCodes.FORBIDDEN);
@@ -42,12 +53,13 @@ class AuthService {
 	}
 
 	public async getCurrentUser(authUser: AuthUser, access: BrandAccess | null) {
-		const [user, brands] = await Promise.all([
+		const [user, brands, branding] = await Promise.all([
 			basePrisma().user.findUnique({
 				where: { id: authUser.id },
 				select: { id: true, email: true, fullname: true, phoneNumber: true, isPlatformAdmin: true },
 			}),
 			listBrands(authUser),
+			effectiveBranding(access?.brand.id ?? null),
 		]);
 
 		if (!user) {
@@ -66,6 +78,9 @@ class AuthService {
 				role: access?.role?.name ?? null,
 				permissions: access?.permissions ?? [],
 				activeBrand: access?.brand ?? null,
+				// "global" = tanpa brand aktif (Superadmin di mode Global; user biasa yang belum memilih brand).
+				mode: (access ? "brand" : "global") as "brand" | "global",
+				branding,
 				brands,
 			},
 			StatusCodes.OK,

@@ -14,7 +14,7 @@ import * as rolesRoute from "../../app/api/roles/route";
 import { isUniqueViolation } from "../../server/common/utils/prismaErrors";
 import { basePrisma } from "../../server/config/prisma";
 import { migrateTestDb } from "../helpers/db";
-import { call, loginAs, tokenFor } from "../helpers/http";
+import { call, loginAs, loginToBrand, tokenFor } from "../helpers/http";
 
 const SUPERADMIN = { email: "superadmin@albana.com", password: "superadmin-albana-clodi-250425" };
 const ADMIN = { email: "admin1@albana.com", password: "admin-albana-clodi-123" };
@@ -52,7 +52,8 @@ describe("API anggota brand", () => {
     const roles = await base.role.findMany({ where: { brandId }, select: { id: true, name: true } });
     roleIds = Object.fromEntries(roles.map((r) => [r.name, r.id]));
     ownerId = (await base.user.findUniqueOrThrow({ where: { email: SUPERADMIN.email } })).id;
-    ownerToken = await loginAs(SUPERADMIN.email, SUPERADMIN.password);
+    // Superadmin mulai di mode Global; masuk ke brand default (di sana ia anggota Brand Admin).
+    ownerToken = await loginToBrand(SUPERADMIN.email, SUPERADMIN.password, brandId);
     adminToken = await loginAs(ADMIN.email, ADMIN.password);
 
     const pa = await base.user.create({ data: { email: "platform2@test.local", fullname: "PA", isPlatformAdmin: true } });

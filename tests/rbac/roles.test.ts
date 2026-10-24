@@ -9,7 +9,7 @@ import * as rolesRoute from "../../app/api/roles/route";
 import { basePrisma } from "../../server/config/prisma";
 import { PERMISSIONS } from "../../server/rbac/catalog";
 import { migrateTestDb } from "../helpers/db";
-import { call, loginAs, tokenFor } from "../helpers/http";
+import { call, loginAs, loginToBrand, tokenFor } from "../helpers/http";
 
 const SUPERADMIN = { email: "superadmin@albana.com", password: "superadmin-albana-clodi-250425" };
 const ADMIN = { email: "admin1@albana.com", password: "admin-albana-clodi-123" };
@@ -40,7 +40,8 @@ describe("API role & permission", () => {
     brandId = (await base.brand.findUniqueOrThrow({ where: { slug: "albana-clodi" } })).id;
     const roles = await base.role.findMany({ where: { brandId }, select: { id: true, name: true } });
     roleIds = Object.fromEntries(roles.map((r) => [r.name, r.id]));
-    ownerToken = await loginAs(SUPERADMIN.email, SUPERADMIN.password);
+    // Superadmin mulai di mode Global; masuk ke brand default (di sana ia anggota Brand Admin).
+    ownerToken = await loginToBrand(SUPERADMIN.email, SUPERADMIN.password, brandId);
     adminToken = await loginAs(ADMIN.email, ADMIN.password);
 
     // Brand B dengan satu role (untuk uji isolasi)

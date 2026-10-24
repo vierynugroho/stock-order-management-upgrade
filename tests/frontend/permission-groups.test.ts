@@ -5,6 +5,7 @@ import {
   ACTION_LABELS,
   actionLabel,
   groupPermissions,
+  initialOpenGroups,
   OTHER_GROUP_LABEL,
   resourceLabel,
   selectionState,
@@ -77,7 +78,25 @@ describe("groupPermissions", () => {
     assert.equal(actionLabel("manage"), "Kelola");
     assert.equal(actionLabel("aksi-baru"), "aksi-baru");
     assert.equal(resourceLabel("resource-baru"), "resource-baru");
-    assert.equal(Object.keys(ACTION_LABELS).length, 13);
+    assert.equal(Object.keys(ACTION_LABELS).length, 15);
+  });
+
+  it("Katalog › Produk memuat izin stok berlabel Tambah stok / Kurangi stok setelah Hapus", () => {
+    const menu = groupPermissions(catalogGroups());
+    const product = menu.find((g) => g.label === "Katalog")?.resources.find((r) => r.resource === "product");
+    assert.deepEqual(
+      product?.permissions.map((p) => [p.code, p.label]),
+      [
+        ["product.read", "Lihat"],
+        ["product.create", "Tambah"],
+        ["product.update", "Ubah"],
+        ["product.delete", "Hapus"],
+        ["product.stock-increase", "Tambah stok"],
+        ["product.stock-decrease", "Kurangi stok"],
+        ["product.export", "Export"],
+        ["product.import", "Import"],
+      ],
+    );
   });
 
   it("urutan aksi: Lihat, Tambah, Ubah, Hapus, Batalkan, Export, Import, lalu sisanya", () => {
@@ -145,5 +164,20 @@ describe("selectionState & toggleCodes", () => {
     assert.deepEqual(toggleCodes([...codes, "x.other"], codes, false, grantable).sort(), ["a.update", "x.other"]);
     // Tidak ada duplikat.
     assert.deepEqual(toggleCodes(["a.read"], codes, true, grantable).sort(), ["a.create", "a.read"]);
+  });
+});
+
+describe("initialOpenGroups", () => {
+  const menu = groupPermissions(catalogGroups());
+
+  it("defaultExpanded → semua grup; selain itu hanya grup dengan izin tercentang", () => {
+    const keys = (open: Set<string> | null) => (open ? [...open] : null);
+    assert.deepEqual(keys(initialOpenGroups(menu, new Set(), true)), menu.map((g) => g.key));
+    assert.deepEqual(keys(initialOpenGroups(menu, new Set(["order.read", "role.manage"]), false)), ["sales", "access"]);
+    assert.deepEqual(keys(initialOpenGroups(menu, new Set(), false)), []);
+  });
+
+  it("katalog belum dimuat → null (belum bisa dihitung; dihitung ulang saat grup tiba)", () => {
+    assert.equal(initialOpenGroups([], new Set(["order.read"]), true), null);
   });
 });

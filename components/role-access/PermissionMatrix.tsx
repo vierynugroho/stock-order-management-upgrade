@@ -4,7 +4,13 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { isPermissionLocked, NOT_OWNED_PERMISSION_TITLE } from "@/lib/role-access";
-import { groupPermissions, selectionState, toggleCodes, type SelectAllState } from "@/lib/permission-groups";
+import {
+  groupPermissions,
+  initialOpenGroups,
+  selectionState,
+  toggleCodes,
+  type SelectAllState,
+} from "@/lib/permission-groups";
 import type { PermissionGroup } from "@/types/api";
 
 interface PermissionMatrixProps {
@@ -74,13 +80,16 @@ export function PermissionMatrix({
   const actor = useMemo(() => ({ permissions: actorPermissions }), [actorPermissions]);
   const grantable = (code: string) => !isPermissionLocked(code, actor, readOnly);
 
-  // Hanya dihitung sekali saat mount (form di-remount per role lewat `key`).
-  const [open, setOpen] = useState<Set<string>>(
-    () => new Set(menu.filter((g) => defaultExpanded || g.codes.some((c) => selected.has(c))).map((g) => g.key))
-  );
+  // Grup terbuka dihitung sekali (form di-remount per role lewat `key`) — tetapi baru saat katalog tersedia: bila
+  // `groups` datang setelah mount, `initialOpenGroups` mengembalikan null dan perhitungan ditunda (penyesuaian state
+  // saat render, tanpa efek) sampai grup pertama kali tidak kosong.
+  const [open, setOpen] = useState<Set<string> | null>(() => initialOpenGroups(menu, selected, defaultExpanded));
+  if (open === null && menu.length > 0) {
+    setOpen(initialOpenGroups(menu, selected, defaultExpanded));
+  }
   const toggleOpen = (key: string) =>
     setOpen((prev) => {
-      const next = new Set(prev);
+      const next = new Set(prev ?? []);
       if (next.has(key)) next.delete(key);
       else next.add(key);
       return next;
@@ -98,7 +107,7 @@ export function PermissionMatrix({
     <div className="space-y-3">
       {menu.map((group) => {
         const { checked, total, state } = selectionState(group.codes, selected);
-        const isOpen = open.has(group.key);
+        const isOpen = open?.has(group.key) ?? false;
         const groupEditable = group.codes.some(grantable);
         return (
           <div key={group.key} className="overflow-hidden rounded-xl border">

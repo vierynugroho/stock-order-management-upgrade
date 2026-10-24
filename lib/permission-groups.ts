@@ -64,10 +64,23 @@ export const ACTION_LABELS: Readonly<Record<string, string>> = {
   invite: "Kelola anggota",
   me: "Lihat profil",
   "update-profile": "Ubah profil",
+  "stock-increase": "Tambah stok",
+  "stock-decrease": "Kurangi stok",
 };
 
 /** Aksi berurutan tetap; aksi lain menyusul dengan urutan aslinya (katalog). */
-const ACTION_ORDER = ["read", "view", "create", "update", "delete", "cancel", "export", "import"];
+const ACTION_ORDER = [
+  "read",
+  "view",
+  "create",
+  "update",
+  "delete",
+  "stock-increase",
+  "stock-decrease",
+  "cancel",
+  "export",
+  "import",
+];
 
 export const resourceLabel = (resource: string) => RESOURCE_LABELS[resource] ?? resource;
 export const actionLabel = (action: string) => ACTION_LABELS[action] ?? action;
@@ -148,6 +161,19 @@ export function groupPermissions(groups: readonly PermissionGroup[]): MenuGroup[
       };
     })
     .filter((g) => g.codes.length > 0);
+}
+
+/**
+ * Grup yang terbuka di awal: semua bila `defaultExpanded`, selain itu grup yang punya izin tercentang. null bila
+ * katalog belum dimuat (menu kosong) — editor menghitung ulang saat grup pertama kali tersedia.
+ */
+export function initialOpenGroups(
+  menu: readonly MenuGroup[],
+  selected: ReadonlySet<string>,
+  defaultExpanded: boolean
+): Set<string> | null {
+  if (menu.length === 0) return null;
+  return new Set(menu.filter((g) => defaultExpanded || g.codes.some((c) => selected.has(c))).map((g) => g.key));
 }
 
 export type SelectAllState = "none" | "some" | "all";

@@ -36,6 +36,18 @@ const badRequest = (message: string) => ServiceResponse.failure(message, null, S
 export const isLogoType = (type: string): type is LogoType => Object.hasOwn(LOGO_TYPES, type);
 
 /**
+ * Validasi file gambar (logo / gambar produk): PNG/JPEG/WEBP, maks 2 MB, isi cocok dengan tipe. Mengembalikan tipe
+ * bila valid, selain itu pesan error (`label` = nama gambar di pesan, mis. "logo").
+ */
+export const checkImage = (file: UploadedFile, label: string): { type: LogoType } | { error: string } => {
+	const type = file.mimetype.split(";")[0].trim().toLowerCase();
+	if (!isLogoType(type)) return { error: `Tipe file ${label} harus PNG, JPEG, atau WEBP` };
+	if (file.size > MAX_LOGO_BYTES || file.buffer.length > MAX_LOGO_BYTES) return { error: `Ukuran ${label} maksimal 2 MB` };
+	if (!contentMatchesType(file.buffer, type)) return { error: `Isi file ${label} tidak sesuai dengan tipe gambar` };
+	return { type };
+};
+
+/**
  * Folder upload per brand: `brands/<slug>-<6 karakter awal id>`, mudah dikenali di dashboard storage. Potongan id
  * menjaga folder tetap unik meski slug diganti/dipakai ulang; slug disaring agar selalu aman sebagai key.
  */
@@ -67,10 +79,9 @@ class UploadService {
 	/** Simpan logo di `<prefix>/logo-<timestamp>.<ext>` dan kembalikan `{ url }`. */
 	public async uploadLogo(prefix: string, file: UploadedFile | undefined) {
 		if (!file) return badRequest("File logo wajib diisi (field `file`)");
-		const type = file.mimetype.split(";")[0].trim().toLowerCase();
-		if (!isLogoType(type)) return badRequest("Tipe file harus PNG, JPEG, atau WEBP");
-		if (file.size > MAX_LOGO_BYTES || file.buffer.length > MAX_LOGO_BYTES) return badRequest("Ukuran logo maksimal 2 MB");
-		if (!contentMatchesType(file.buffer, type)) return badRequest("Isi file tidak sesuai dengan tipe gambar");
+		const checked = checkImage(file, "logo");
+		if ("error" in checked) return badRequest(checked.error);
+		const { type } = checked;
 
 		const key = `${prefix}/logo-${Date.now()}.${LOGO_TYPES[type]}`;
 		const url = await putObject({ key, body: file.buffer, contentType: type });

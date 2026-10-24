@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { UploadedFile } from "@/server/common/types/uploadedFile";
 import type { Readable } from "node:stream";
 import type { ProductTypeEnum } from "@/server/common/enums/product/productTypeEnum";
@@ -12,6 +13,12 @@ import { prismaClient, withBrandConnect } from "@/server/config/prisma";
 import { type BrandRefs, asList, asRecord, assertBrandRefs } from "@/server/http/brandRefs";
 import { requireBrandId } from "@/server/http/context";
 import { StatusCodes } from "http-status-codes";
+import {
+  type BrandFolderRef,
+  type VariantImages,
+  deleteProductImages,
+  uploadVariantImages,
+} from "./productImages";
 import chunk from "lodash.chunk";
 import type {
   Prisma,
@@ -41,13 +48,13 @@ type VariantFieldType = {
 
 /**
  * Id dari body create/update produk yang ditulis lewat `connect` / where varian (POST: `product.categoryId`;
- * PUT: `categoryId` dan `productVariants[].id`).
+ * PUT: `categoryId`, `productVariants[].id`, dan `deletedVariantIds[]`).
  */
 export const productBrandRefs = (body: unknown): BrandRefs => {
   const b = asRecord(body);
   return {
     category: [b.categoryId, asRecord(b.product).categoryId],
-    productVariant: asList(b.productVariants).map((v) => asRecord(v).id),
+    productVariant: [...asList(b.productVariants).map((v) => asRecord(v).id), ...asList(b.deletedVariantIds)],
   };
 };
 
@@ -322,7 +329,8 @@ class ProductService {
 
   public createProduct = async (
     req: CreateProductType,
-    files: UploadedFile[],
+    images: VariantImages,
+    brand: BrandFolderRef,
   ) => {
     // Check if product with the same name already exists
     const foundProduct = await prismaClient().product.findFirst({
@@ -384,7 +392,13 @@ class ProductService {
       );
     }
 
+    // Id dibuat di sini agar gambar bisa diunggah ke key final (products/<productId>/<variantId>-…) sebelum transaksi.
+    const productId = randomUUID();
+    const variantIds = req.productVariants.map(() => randomUUID());
+    let imageUrls = new Map<number, string>();
+
     try {
+      imageUrls = await uploadVariantImages(brand, productId, images, (index) => variantIds[index]);
       let newProduct: Partial<Product> = {};
       // Use transaction to ensure data consistency across related tables
       await prismaClient().$transaction(
@@ -411,29 +425,11 @@ class ProductService {
             }
           }
 
-          // Upload new images
-          const imageUrls: (string | null)[] = [];
-          if (req.productVariants?.length && files.length > 0) {
-            for (let i = 0; i < req.productVariants.length; i++) {
-              if (files[i]) {
-                // const uploadedUrl = await this.awsService.uploadFile(files[i]);
-                // imageUrls.push(uploadedUrl);
-              } else {
-                // imageUrls.push(null);
-              }
-            }
-          } else {
-            imageUrls.push(
-              ...Array(req.productVariants?.length || 0).fill(null),
-            );
-          }
-
-          console.log(req.product.categoryId);
-
           const { categoryId, ...productDataWithoutCategoryId } = req.product;
 
           const createDataProduct: Omit<Prisma.ProductCreateInput, "brand"> = {
             ...productDataWithoutCategoryId,
+            id: productId,
             isPublish: Boolean(req.product.isPublish),
             category: categoryId ? { connect: { id: categoryId } } : undefined,
             ProductDiscount: req.productDiscount
@@ -452,11 +448,15 @@ class ProductService {
           // Create all product variants in parallel for better performance
           await Promise.all(
             req.productVariants.map(async (variant, index) => {
-              const { productPrices, ...rest } = variant;
+              const { productPrices, sku, stock, size, color } = variant;
               return tx.productVariant.create({
                 data: {
-                  ...rest,
-                  imageUrl: imageUrls[index],
+                  id: variantIds[index],
+                  sku,
+                  stock,
+                  size,
+                  color,
+                  imageUrl: imageUrls.get(index) ?? null,
                   barcode: barcodeUrl,
                   product: {
                     connect: {
@@ -480,6 +480,8 @@ class ProductService {
         StatusCodes.CREATED,
       );
     } catch (ex) {
+      // Transaksi / upload gagal: gambar yang sudah terunggah tidak dipakai siapa pun.
+      await deleteProductImages(brand, [...imageUrls.values()]);
       const errorMessage = `Error creating product: ${(ex as Error).message}`;
       return ServiceResponse.failure(
         "An error occurred while creating product.",
@@ -492,8 +494,10 @@ class ProductService {
   public updateProduct = async (
     req: UpdateProductType,
     productId: string,
-    files: UploadedFile[],
+    images: VariantImages,
+    brand: BrandFolderRef,
   ) => {
+    let uploaded = new Map<number, string>();
     try {
       // Verify product exists before attempting update
       const existingProduct = await prismaClient().product.findUnique({
@@ -502,7 +506,6 @@ class ProductService {
           productVariants: true,
         },
       });
-      console.log(existingProduct);
 
       if (!existingProduct) {
         return ServiceResponse.failure(
@@ -530,64 +533,45 @@ class ProductService {
         );
       }
 
-      // await Promise.all(
-      // 	existingProduct.productVariants.flatMap((variant) => {
-      // 		const tasks = [];
-      // 		if (variant.imageUrl) {
-      // 			const imageKey = this.awsService.extractKeyFromUrl(variant.imageUrl);
-      // 			tasks.push(this.awsService.deleteFile(imageKey));
-      // 		}
-      // 		if (variant.barcode) {
-      // 			const barcodeKey = this.awsService.extractKeyFromUrl(variant.barcode);
-      // 			tasks.push(this.awsService.deleteFile(barcodeKey));
-      // 		}
+      const variants = req.productVariants ?? [];
+      // Kepemilikan & izin stok varian yang dihapus sudah dicek guard validateStock.
+      const deletedIds = [...new Set(req.deletedVariantIds ?? [])];
+      if (variants.some((v) => v.id && deletedIds.includes(v.id))) {
+        return ServiceResponse.failure(
+          "Varian yang dihapus tidak boleh sekaligus diubah",
+          null,
+          StatusCodes.BAD_REQUEST,
+        );
+      }
+      if (deletedIds.length > 0) {
+        const used = await prismaClient().orderProduct.findFirst({
+          where: { productVariantId: { in: deletedIds } },
+          select: { id: true },
+        });
+        if (used) {
+          return ServiceResponse.failure(
+            "Varian tidak dapat dihapus karena sudah dipakai di pesanan.",
+            null,
+            StatusCodes.BAD_REQUEST,
+          );
+        }
+      }
 
-      // 		return tasks;
-      // 	}),
-      // );
+      // Varian baru diberi id di sini agar gambarnya bisa diunggah ke key final sebelum transaksi.
+      const variantIds = variants.map((v) => v.id || randomUUID());
+      const oldImageById = new Map(existingProduct.productVariants.map((v) => [v.id, v.imageUrl]));
+      uploaded = await uploadVariantImages(brand, productId, images, (index) => variantIds[index]);
+      // File lama yang dihapus setelah commit: gambar yang diganti / dikosongkan, dan gambar varian yang dihapus.
+      const replaced = variants.flatMap((v, index) =>
+        v.id && (uploaded.has(index) || v.imageUrl === "") ? [oldImageById.get(v.id)] : [],
+      );
+      const removed = deletedIds.map((id) => oldImageById.get(id));
 
-      // Generate barcode
-      // let barcodeUrl: string | null = null;
-      // if (req.product?.name) {
-      // 	const barcodeBuffer = await generateBarcode(req.product.name);
-      // 	if (barcodeBuffer) {
-      // 		const barcodeFile: UploadedFile = {
-      // 			fieldname: "barcode",
-      // 			originalname: `${req.product.name}-barcode.png`,
-      // 			encoding: "7bit",
-      // 			mimetype: "image/png",
-      // 			size: barcodeBuffer.length,
-      // 			buffer: barcodeBuffer,
-      // 			destination: "",
-      // 			filename: "",
-      // 			path: "",
-      // 			stream: {} as unknown as Readable,
-      // 		};
-      // 		barcodeUrl = await this.awsService.uploadFile(barcodeFile);
-      // 	}
-      // }
-
-      // TODO: Upload new images
-      // const imageUrls: (string | null)[] = [];
-      // if (req.productVariants?.length && files.length > 0) {
-      // 	for (let i = 0; i < req.productVariants.length; i++) {
-      // 		if (files[i]) {
-      // 			const uploadedUrl = await this.awsService.uploadFile(files[i]);
-      // 			imageUrls.push(uploadedUrl);
-      // 		} else {
-      // 			imageUrls.push(null);
-      // 		}
-      // 	}
-      // } else {
-      // 	imageUrls.push(...Array(req.productVariants?.length || 0).fill(null));
-      // }
-
-      let responseData: Product;
       // Use transaction to ensure data consistency during update
       await prismaClient().$transaction(
         async (tx) => {
           // Update main product information
-          responseData = (await tx.product.update({
+          await tx.product.update({
             where: { id: productId },
             data: {
               ...req.product,
@@ -603,23 +587,34 @@ class ProductService {
                   }
                 : undefined,
             },
-          })) as Product;
+          });
 
-          if (req.productVariants?.length) {
+          if (deletedIds.length > 0) {
+            await tx.productVariant.deleteMany({
+              where: { id: { in: deletedIds }, productId },
+            });
+          }
+
+          if (variants.length) {
             // Update existing variants or create new ones
             await Promise.all(
-              (req.productVariants ?? []).map(async (variant, index) => {
-                const { id, productPrices, ...rest } = variant;
+              variants.map(async (variant, index) => {
+                const { id, productPrices, sku, stock, size, color } = variant;
+                // Gambar: file baru → URL baru; imageUrl "" → kosong; selain itu tidak berubah.
+                const newImage = uploaded.get(index);
+                const imageUrl = newImage ?? (variant.imageUrl === "" ? null : undefined);
 
                 if (id) {
                   // Update existing variant
                   await tx.productVariant.update({
                     where: { id },
                     data: {
-                      ...rest,
+                      sku,
+                      stock,
+                      size,
+                      color,
+                      imageUrl,
                       barcode:
-                        "https://ik.imagekit.io/vieryn/Albana/ALBANA%20PRODUCT.png?updatedAt=1756954124902",
-                      imageUrl:
                         "https://ik.imagekit.io/vieryn/Albana/ALBANA%20PRODUCT.png?updatedAt=1756954124902",
                       // Update pricing information
                       productPrices: productPrices?.id
@@ -636,12 +631,15 @@ class ProductService {
                   // Create new variant (tertaut ke produk yang di-update)
                   await tx.productVariant.create({
                     data: {
-                      ...rest,
+                      id: variantIds[index],
+                      sku,
+                      stock,
+                      size,
+                      color,
                       productId,
                       barcode:
                         "https://ik.imagekit.io/vieryn/Albana/ALBANA%20PRODUCT.png?updatedAt=1756954124902",
-                      imageUrl:
-                        "https://ik.imagekit.io/vieryn/Albana/ALBANA%20PRODUCT.png?updatedAt=1756954124902",
+                      imageUrl: newImage ?? null,
                       productPrices: productPrices
                         ? { create: productPrices }
                         : undefined,
@@ -654,12 +652,16 @@ class ProductService {
         },
       );
 
+      await deleteProductImages(brand, [...replaced, ...removed]);
+
       return ServiceResponse.success(
         "Product updated successfully.",
         existingProduct,
         StatusCodes.OK,
       );
     } catch (ex) {
+      // Transaksi gagal: gambar baru tidak dipakai, gambar lama tetap.
+      await deleteProductImages(brand, [...uploaded.values()]);
       const errorMessage = `Error updating product: ${(ex as Error).message}`;
       return ServiceResponse.failure(
         "An error occurred while updating product.",
@@ -672,9 +674,18 @@ class ProductService {
   public deleteProduct = async (
     productId: string,
     req: DeleteProductManyType,
+    brand: BrandFolderRef,
   ) => {
     try {
       let foundProducts: Partial<Product>[];
+      // Gambar varian produk yang dihapus; filenya dihapus setelah baris DB terhapus.
+      const variantImagesOf = async (productIds: string[]) =>
+        (
+          await prismaClient().productVariant.findMany({
+            where: { productId: { in: productIds } },
+            select: { imageUrl: true },
+          })
+        ).map((v) => v.imageUrl);
 
       // Helper to check if any product is used in orderProduct
       const isProductUsedInOrderProduct = async (productIds: string[]) => {
@@ -712,9 +723,12 @@ class ProductService {
           );
         }
 
+        const ids = foundProducts.map((p) => p.id as string);
+        const imageUrls = await variantImagesOf(ids);
         await prismaClient().product.deleteMany({
-          where: { id: { in: req.productIds } },
+          where: { id: { in: ids } },
         });
+        await deleteProductImages(brand, imageUrls);
       } else {
         const product = await prismaClient().product.findFirst({
           where: { id: productId },
@@ -740,9 +754,11 @@ class ProductService {
           );
         }
 
+        const imageUrls = await variantImagesOf([productId]);
         await prismaClient().product.delete({
           where: { id: productId },
         });
+        await deleteProductImages(brand, imageUrls);
       }
 
       return ServiceResponse.success(

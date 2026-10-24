@@ -33,6 +33,12 @@ export const requireBrand = (ctx: Pick<HandlerContext, "brandId">): string => {
 	return ctx.brandId;
 };
 
+/** Akses brand aktif (brand, role, permission) dari konteks handler; sama seperti requireBrand, wajib `permission`. */
+export const requireAccess = (ctx: Pick<HandlerContext, "access">): BrandAccess => {
+	if (!ctx.access) throw new Error("Route ini wajib memakai guard permission (brand aktif)");
+	return ctx.access;
+};
+
 type Guard<P extends Params> = (ctx: HandlerContext<P>) => Promise<ServiceResponse<unknown> | null>;
 
 interface HandlerOptions<P extends Params> {

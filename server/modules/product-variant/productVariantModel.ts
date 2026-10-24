@@ -9,7 +9,8 @@ export const ProductVariantSchema = z.object({
 	stock: z.coerce.number(),
 	size: z.string(),
 	color: z.string(),
-	images: z.string().optional(),
+	// Hanya "" yang berarti (update: kosongkan gambar); file baru lewat field `variantImages[<i>]`.
+	imageUrl: z.string().optional(),
 	barcode: z.string().optional(),
 	createdAt: z.date(),
 	updatedAt: z.date(),

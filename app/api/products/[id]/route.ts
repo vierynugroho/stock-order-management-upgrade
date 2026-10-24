@@ -1,4 +1,5 @@
-import { createHandler } from "@/server/http/handler";
+import { createHandler, requireAccess } from "@/server/http/handler";
+import { MAX_PRODUCT_REQUEST_BYTES, parseVariantImages } from "@/server/modules/product/productImages";
 import {
 	DeleteProductRequestSchema,
 	GetProductRequestSchema,
@@ -17,17 +18,22 @@ export const PUT = createHandler<Params>(
 	{
 		permission: "product.update",
 		nestedBody: true,
+		maxBodyBytes: MAX_PRODUCT_REQUEST_BYTES,
 		// Cek kepemilikan brand dulu: validateStock membaca varian dari body.
 		guards: [assertProductBrandRefs, ({ body, access, params }) => validateStock(body, access, params.id)],
 		schema: UpdateProductRequestSchema,
 	},
-	async ({ params, body, files }) => {
-		const parsedBody = UpdateProductRequestSchema.shape.body.parse(body);
-		return productService.updateProduct(parsedBody, params.id, files.images ?? []);
+	// Gambar varian: field file `variantImages[<index varian>]`, `productVariants[i].imageUrl = ""` mengosongkan,
+	// `deletedVariantIds[]` menghapus varian (lihat productImages.ts).
+	async (ctx) => {
+		const parsedBody = UpdateProductRequestSchema.shape.body.parse(ctx.body);
+		const images = parseVariantImages(ctx.files, parsedBody.productVariants?.length ?? 0);
+		if ("error" in images) return images.error;
+		return productService.updateProduct(parsedBody, ctx.params.id, images.images, requireAccess(ctx).brand);
 	},
 );
 
 export const DELETE = createHandler<Params>(
 	{ permission: "product.delete", schema: DeleteProductRequestSchema },
-	async ({ params, body }) => productService.deleteProduct(params.id, body),
+	async (ctx) => productService.deleteProduct(ctx.params.id, ctx.body, requireAccess(ctx).brand),
 );

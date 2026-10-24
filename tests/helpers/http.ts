@@ -35,8 +35,11 @@ export async function call(handler: RouteHandler, opts: CallOptions = {}): Promi
     headers.set("content-length", String(bytes.length));
     body = bytes;
   } else if (opts.json !== undefined) {
+    // Seperti browser: Content-Length selalu ada (route ber-`maxBodyBytes`, mis. produk, mewajibkannya).
+    const bytes = new TextEncoder().encode(JSON.stringify(opts.json));
     headers.set("content-type", "application/json");
-    body = JSON.stringify(opts.json);
+    headers.set("content-length", String(bytes.length));
+    body = bytes;
   }
 
   const req = new NextRequest(url, { method, headers, body });

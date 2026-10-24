@@ -245,4 +245,189 @@ describe("pembersihan file storage", () => {
       assert.ok(exists(brandFile));
     });
   });
+
+  describe("gambar varian produk", () => {
+    it("create dengan gambar → file ada di brands/<folder>/products/<productId>/<variantId>-<ts>.<ext>", async () => {
+      const res = await createProduct(
+        [{ sku: "CRT-A" }, { sku: "CRT-B" }, { sku: "CRT-C" }],
+        [
+          [0, PNG, "image/png", "a.png"],
+          [2, WEBP, "image/webp", "c.webp"],
+        ],
+      );
+      assert.equal(res.status, 201, JSON.stringify(res.body));
+      const productId = res.body.responseObject.id as string;
+      const [a, b, c] = await variantsOf(productId);
+      assert.match(a.imageUrl ?? "", new RegExp(`^/uploads/${folder}/products/${productId}/${a.id}-\\d+\\.png$`));
+      assert.match(c.imageUrl ?? "", new RegExp(`^/uploads/${folder}/products/${productId}/${c.id}-\\d+\\.webp$`));
+      assert.equal(b.imageUrl, null);
+      assert.ok(exists(a.imageUrl));
+      assert.ok(exists(c.imageUrl));
+    });
+
+    it("update varian dengan gambar baru → file lama hilang; tanpa file / URL lama dikirim → tidak berubah", async () => {
+      const { productId, variants } = await productWithImages(2);
+      const [a, b] = variants;
+      const res = await updateProduct(
+        productId,
+        [
+          { id: a.id, sku: a.sku as string },
+          { id: b.id, sku: b.sku as string, imageUrl: b.imageUrl as string },
+        ],
+        [[0, JPEG, "image/jpeg"]],
+      );
+      assert.equal(res.status, 200, JSON.stringify(res.body));
+      const [a2, b2] = await variantsOf(productId);
+      assert.match(a2.imageUrl ?? "", new RegExp(`^/uploads/${folder}/products/${productId}/${a.id}-\\d+\\.jpg$`));
+      assert.ok(exists(a2.imageUrl));
+      assert.equal(exists(a.imageUrl), false);
+      assert.equal(b2.imageUrl, b.imageUrl);
+      assert.ok(exists(b.imageUrl));
+    });
+
+    it("imageUrl \"\" → gambar varian dikosongkan dan filenya hilang", async () => {
+      const { productId, variants } = await productWithImages(1);
+      const [a] = variants;
+      const res = await updateProduct(productId, [{ id: a.id, sku: a.sku as string, imageUrl: "" }]);
+      assert.equal(res.status, 200, JSON.stringify(res.body));
+      assert.equal((await variantsOf(productId))[0].imageUrl, null);
+      assert.equal(exists(a.imageUrl), false);
+    });
+
+    it("varian baru pada update bisa bergambar; varian di deletedVariantIds dihapus beserta gambarnya", async () => {
+      const { productId, variants } = await productWithImages(2);
+      const [a, b] = variants;
+      const added = await updateProduct(
+        productId,
+        [{ id: a.id, sku: a.sku as string }, { sku: "ZZ-BARU" }],
+        [[1, PNG, "image/png"]],
+      );
+      assert.equal(added.status, 200, JSON.stringify(added.body));
+      const fresh = (await variantsOf(productId)).find((v) => v.sku === "ZZ-BARU");
+      assert.ok(fresh);
+      assert.match(fresh.imageUrl ?? "", new RegExp(`^/uploads/${folder}/products/${productId}/${fresh.id}-\\d+\\.png$`));
+      assert.ok(exists(fresh.imageUrl));
+
+      const res = await updateProduct(productId, [{ id: a.id, sku: a.sku as string }], [], [b.id, fresh.id]);
+      assert.equal(res.status, 200, JSON.stringify(res.body));
+      const left = await variantsOf(productId);
+      assert.deepEqual(left.map((v) => v.id), [a.id]);
+      assert.equal(exists(b.imageUrl), false);
+      assert.equal(exists(fresh.imageUrl), false);
+      assert.ok(exists(a.imageUrl));
+    });
+
+    it("deletedVariantIds: varian produk lain → 404; dipakai pesanan → 400; tanpa izin turun stok → 403", async () => {
+      const one = await productWithImages(1);
+      const two = await productWithImages(1);
+      const foreign = await updateProduct(one.productId, [], [], [two.variants[0].id]);
+      assert.equal(foreign.status, 404, JSON.stringify(foreign.body));
+      assert.ok(exists(two.variants[0].imageUrl));
+
+      const order = await basePrisma().order.create({ data: { brandId } });
+      await basePrisma().orderProduct.create({
+        data: { orderId: order.id, productId: two.productId, productVariantId: two.variants[0].id, productQty: 1 },
+      });
+      const used = await updateProduct(two.productId, [], [], [two.variants[0].id]);
+      assert.equal(used.status, 400, JSON.stringify(used.body));
+      assert.equal((await variantsOf(two.productId)).length, 1);
+      assert.ok(exists(two.variants[0].imageUrl));
+
+      const role = await basePrisma().role.create({
+        data: {
+          brandId,
+          name: "Tanpa Turun Stok",
+          rolePermissions: { create: [{ permission: { connect: { code: "product.update" } } }] },
+        },
+      });
+      const user = await basePrisma().user.create({
+        data: { email: "no-decrease@cleanup.test", userBrandRoles: { create: { brandId, roleId: role.id } } },
+      });
+      const res = await call(productIdRoute.PUT, {
+        method: "PUT",
+        url: `/api/products/${one.productId}`,
+        token: tokenFor(user.id, brandId),
+        params: { id: one.productId },
+        form: productForm({ variants: [], deleted: [one.variants[0].id] }),
+      });
+      assert.equal(res.status, 403, JSON.stringify(res.body));
+      assert.ok(exists(one.variants[0].imageUrl));
+    });
+
+    it("delete produk → semua file gambar variannya hilang", async () => {
+      const { productId, variants } = await productWithImages(2);
+      const res = await deleteProduct(productId);
+      assert.equal(res.status, 200, JSON.stringify(res.body));
+      for (const v of variants) assert.equal(exists(v.imageUrl), false);
+    });
+
+    it("hapus massal (productIds) → semua file gambar produk-produk itu hilang", async () => {
+      const p1 = await productWithImages(1);
+      const p2 = await productWithImages(2);
+      const res = await deleteProduct(p1.productId, { productIds: [p1.productId, p2.productId] });
+      assert.equal(res.status, 200, JSON.stringify(res.body));
+      for (const v of [...p1.variants, ...p2.variants]) assert.equal(exists(v.imageUrl), false);
+    });
+
+    it("transaksi create gagal → file yang sudah terupload dibersihkan", async () => {
+      const before = filesUnder(`${folder}/products`).length;
+      // Stok di luar rentang INT4 lolos schema (coerce number) tetapi gagal di database, di dalam transaksi.
+      const res = await createProduct(
+        [{ sku: "GAGAL-A", stock: 3_000_000_000 }],
+        [[0, PNG, "image/png"]],
+      );
+      assert.equal(res.status, 500, JSON.stringify(res.body));
+      assert.equal(filesUnder(`${folder}/products`).length, before);
+    });
+
+    it("transaksi update gagal → gambar baru dibersihkan, gambar lama tetap", async () => {
+      const { productId, variants } = await productWithImages(1);
+      const before = filesUnder(`${folder}/products/${productId}`).length;
+      const res = await updateProduct(
+        productId,
+        [{ id: variants[0].id, sku: variants[0].sku as string, stock: 3_000_000_000 }],
+        [[0, JPEG, "image/jpeg"]],
+      );
+      assert.equal(res.status, 500, JSON.stringify(res.body));
+      assert.equal((await variantsOf(productId))[0].imageUrl, variants[0].imageUrl);
+      assert.ok(exists(variants[0].imageUrl));
+      assert.equal(filesUnder(`${folder}/products/${productId}`).length, before);
+    });
+
+    it("lebih dari 20 gambar per request → 400; tepat 20 → 201", async () => {
+      const many = (n: number) => Array.from({ length: n }, (_, i): VariantInput => ({ sku: `MANY-${++seq}-${i}` }));
+      const imgs = (n: number) => Array.from({ length: n }, (_, i): ImageInput => [i, PNG, "image/png"]);
+      const before = filesUnder(`${folder}/products`).length;
+      assert.equal((await createProduct(many(21), imgs(21))).status, 400);
+      assert.equal(filesUnder(`${folder}/products`).length, before);
+      const ok = await createProduct(many(20), imgs(20));
+      assert.equal(ok.status, 201, JSON.stringify(ok.body));
+      assert.equal(filesUnder(`${folder}/products`).length, before + 20);
+    });
+
+    it("file bukan gambar / isi tidak cocok / > 2 MB / index tanpa varian → 400, tidak ada file tersisa", async () => {
+      const before = filesUnder(`${folder}/products`).length;
+      const big = Buffer.concat([PNG, Buffer.alloc(MAX_BYTES - PNG.length + 1)]);
+      const cases: ImageInput[][] = [
+        [[0, Buffer.from("halo"), "text/plain"]],
+        [[0, Buffer.from("bukan png"), "image/png"]],
+        [[0, Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'), "image/svg+xml"]],
+        [[0, PNG, "image/png"], [1, big, "image/png"]],
+        [[5, PNG, "image/png"]],
+      ];
+      for (const images of cases) {
+        const res = await createProduct([{ sku: `INV-${++seq}` }, { sku: `INV-${++seq}` }], images);
+        assert.equal(res.status, 400, JSON.stringify(res.body));
+      }
+      const { productId, variants } = await productWithImages(1);
+      const after1 = filesUnder(`${folder}/products`).length;
+      const res = await updateProduct(productId, [{ id: variants[0].id, sku: variants[0].sku as string }], [
+        [0, Buffer.from("halo"), "text/plain"],
+      ]);
+      assert.equal(res.status, 400, JSON.stringify(res.body));
+      assert.equal((await variantsOf(productId))[0].imageUrl, variants[0].imageUrl);
+      assert.equal(filesUnder(`${folder}/products`).length, after1);
+      assert.equal(after1, before + 1);
+    });
+  });
 });

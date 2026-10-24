@@ -63,6 +63,8 @@ export const UpdateProductSchema = z.object({
 			}),
 		)
 		.optional(),
+	// Varian yang dihapus dari produk (beserta gambarnya).
+	deletedVariantIds: z.array(z.string().uuid()).optional(),
 });
 
 export type UpdateProductType = z.infer<typeof UpdateProductSchema>;

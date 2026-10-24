@@ -23,7 +23,8 @@ const coerceStock = (value: unknown): number | null => {
  * - varian harus milik produk `productId` (bukan sekadar brand aktif) → selain itu 404;
  * - stok wajib angka (null / "" / bukan angka → 400);
  * - stok naik butuh `product.stock-increase`, turun butuh `product.stock-decrease` (403).
- * Varian baru (tanpa id) bebas menentukan stok awal (cukup `product.update`).
+ * Varian baru (tanpa id) bebas menentukan stok awal (cukup `product.update`). Varian di `deletedVariantIds` juga harus
+ * milik produk ini (404), dan menghapus varian yang masih berstok sama dengan menurunkan stok → `product.stock-decrease`.
  */
 export const validateStock = async (
 	body: Record<string, unknown>,
@@ -32,11 +33,12 @@ export const validateStock = async (
 ): Promise<ServiceResponse<unknown> | null> => {
 	const variants = asList(asRecord(body).productVariants).map(asRecord);
 	const existing = variants.filter((v) => typeof v.id === "string" && v.id !== "");
-	if (existing.length === 0) return null;
+	const deleted = asList(asRecord(body).deletedVariantIds).filter((id): id is string => typeof id === "string");
+	if (existing.length === 0 && deleted.length === 0) return null;
 
 	const found = await prismaClient().productVariant.findMany({
 		where: {
-			id: { in: existing.map((v) => v.id as string).filter((id) => UUID_RE.test(id)) },
+			id: { in: [...existing.map((v) => v.id as string), ...deleted].filter((id) => UUID_RE.test(id)) },
 			productId: UUID_RE.test(productId) ? productId : undefined,
 		},
 		select: { id: true, stock: true, productId: true },
@@ -45,6 +47,11 @@ export const validateStock = async (
 
 	const canIncrease = access?.permissions.includes("product.stock-increase") ?? false;
 	const canDecrease = access?.permissions.includes("product.stock-decrease") ?? false;
+
+	for (const id of deleted) {
+		if (!stockById.has(id)) return ServiceResponse.failure(BRAND_REF_NOT_FOUND, null, StatusCodes.NOT_FOUND);
+		if ((stockById.get(id) ?? 0) > 0 && !canDecrease) return missingPermission("product.stock-decrease");
+	}
 
 	for (const variant of existing) {
 		const id = variant.id as string;

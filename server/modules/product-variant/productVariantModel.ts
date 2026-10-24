@@ -22,8 +22,9 @@ export const CreateProductVariantSchema = ProductVariantSchema.omit({
 	updatedAt: true,
 });
 
+// `id` kosong/tidak diisi = varian baru yang dibuat saat update produk.
 export const UpdateProductVariantSchema = ProductVariantSchema.omit({
 	productId: true,
 	createdAt: true,
 	updatedAt: true,
-});
+}).extend({ id: z.string().optional() });

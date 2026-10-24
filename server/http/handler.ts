@@ -66,7 +66,7 @@ const formatValidationError = (err: unknown) => {
 };
 
 const noActiveBrand = () => ServiceResponse.failure("Brand aktif belum dipilih", null, StatusCodes.FORBIDDEN);
-const missingPermission = (required: PermissionCode | PermissionCode[]) =>
+export const missingPermission = (required: PermissionCode | PermissionCode[]) =>
 	ServiceResponse.failure(
 		`Forbidden - tidak memiliki izin ${Array.isArray(required) ? required.join(" atau ") : required}`,
 		null,

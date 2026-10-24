@@ -676,10 +676,11 @@ class ProductService {
                     },
                   });
                 } else {
-                  // Create new variant
+                  // Create new variant (tertaut ke produk yang di-update)
                   await tx.productVariant.create({
                     data: {
                       ...rest,
+                      productId,
                       barcode:
                         "https://ik.imagekit.io/vieryn/Albana/ALBANA%20PRODUCT.png?updatedAt=1756954124902",
                       imageUrl:

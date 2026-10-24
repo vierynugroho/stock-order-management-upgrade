@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { removeToken } from "@/lib/auth";
 import { LogOut } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -11,13 +10,13 @@ interface LogoutButtonProps {
 }
 
 export default function LogoutButton({ variant = "default", className = "" }: LogoutButtonProps) {
-    const router = useRouter();
     const queryClient = useQueryClient();
 
+    // Navigasi penuh: semua state (cache React Query, tema/logo brand) dibuang dan login memuat branding global.
     function handleLogout() {
         removeToken();
         queryClient.clear();
-        router.replace("/login");
+        window.location.replace("/login");
     }
 
     if (variant === "icon") {

@@ -7,7 +7,6 @@ import { CountBadge } from "@/components/ui/badge";
 import { memo, useCallback, useState, useEffect, useRef } from "react";
 import { useCurrentUser } from "@/hooks/useAuth";
 import { removeToken } from "@/lib/auth";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
 import { LoadingState } from "../shared/LoadingState";
@@ -89,7 +88,6 @@ const UserMenu = memo(function UserMenu() {
   const { data, isLoading, error } = useCurrentUser();
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
-  const router = useRouter();
   const queryClient = useQueryClient();
   const { canAccess, isGlobalMode } = usePermissions();
 
@@ -129,8 +127,9 @@ const UserMenu = memo(function UserMenu() {
     removeToken();
     queryClient.clear();
     setIsOpen(false);
-    router.push("/login");
-  }, [router, queryClient]);
+    // Navigasi penuh: tema/logo brand tidak tertinggal; login memuat branding global (lihat LogoutButton).
+    window.location.assign("/login");
+  }, [queryClient]);
 
   const toggleDropdown = useCallback(() => {
     setIsOpen((prev) => !prev);
@@ -178,9 +177,9 @@ const UserMenu = memo(function UserMenu() {
       >
         <div className="h-10 w-10 rounded-xl gradient-primary flex items-center justify-center shadow-sm shadow-primary/25 transition-all group-hover:shadow-md group-hover:shadow-primary/30 group-hover:scale-105">
           {user ? (
-            <span className="text-sm font-semibold text-white">{initials}</span>
+            <span className="text-sm font-semibold text-primary-foreground">{initials}</span>
           ) : (
-            <User className="h-5 w-5 text-white" />
+            <User className="h-5 w-5 text-primary-foreground" />
           )}
         </div>
         <ChevronDown

@@ -29,6 +29,11 @@ export function usePublicBranding() {
  * yang diisi Header/RouteGuard, tidak memanggil `/auth/current` di halaman login (tanpa token).
  */
 export function useBranding(): Branding {
+    return useEffectiveBranding().branding;
+}
+
+/** Branding efektif + sumbernya ("default" = belum ada data API: palet bawaan / cache first paint masih berlaku). */
+export function useEffectiveBranding(): { branding: Branding; source: "current" | "public" | "default" } {
     const { data: current } = useQuery<CurrentUserResponse, Error>({
         queryKey: authKeys.currentUser,
         queryFn: getCurrentUser,
@@ -36,7 +41,13 @@ export function useBranding(): Branding {
     });
     const { data: publicBranding } = usePublicBranding();
     const currentBranding = current?.responseObject?.branding;
-    return useMemo(() => resolveBranding(currentBranding, publicBranding), [currentBranding, publicBranding]);
+    return useMemo(
+        () => ({
+            branding: resolveBranding(currentBranding, publicBranding),
+            source: currentBranding ? "current" : publicBranding ? "public" : "default",
+        }),
+        [currentBranding, publicBranding]
+    );
 }
 
 /** GET /app-settings (platform admin). */

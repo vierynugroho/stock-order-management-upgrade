@@ -1,6 +1,7 @@
 // lib/api.ts
 import axios, { AxiosResponse, InternalAxiosRequestConfig } from "axios";
 import { selectBrandUrl } from "@/lib/global-mode";
+import { clearSessionBrandingCache } from "@/lib/branding-cache";
 
 // API sekarang berada di Next.js route handlers (app/api), default ke same-origin /api
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "/api";
@@ -44,6 +45,7 @@ api.interceptors.response.use(
     if (status === 401 && !isLoginRequest) {
       if (typeof window !== "undefined") {
         localStorage.removeItem("token");
+        clearSessionBrandingCache(localStorage);
         // pakai replace supaya tidak menumpuk history
         window.location.href = "/login";
       }

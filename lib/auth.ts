@@ -1,10 +1,15 @@
+import { clearSessionBrandingCache } from "@/lib/branding-cache";
+
 // lib/auth.ts
 export function saveToken(token: string) {
     if (typeof window !== "undefined") localStorage.setItem("token", token);
 }
 
 export function removeToken() {
-    if (typeof window !== "undefined") localStorage.removeItem("token");
+    if (typeof window === "undefined") return;
+    localStorage.removeItem("token");
+    // Logout: tema/logo brand tidak boleh tertinggal di halaman login (pakai branding global).
+    clearSessionBrandingCache(localStorage);
 }
 
 export function getToken(): string | null {

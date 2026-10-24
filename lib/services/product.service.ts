@@ -1,4 +1,5 @@
 import api from "@/lib/api";
+import { dedupeProductListItems } from "@/lib/mappers";
 import type {
     ApiResponse,
     ApiProduct,
@@ -193,13 +194,7 @@ export async function fetchProductsPage(params: ProductQueryParams & { page: num
 
     const res = await api.get<ApiResponse<ApiProductListResponse>>("/products", { params: queryParams });
     const ro = res.data?.responseObject;
-    const seen = new Set<string>();
-    const items = (ro?.data || []).filter((item) => {
-        const id = item.product?.id;
-        if (!id || seen.has(id)) return false;
-        seen.add(id);
-        return true;
-    });
+    const items = dedupeProductListItems(ro?.data);
     return {
         items,
         meta: {

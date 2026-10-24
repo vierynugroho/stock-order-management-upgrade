@@ -5,28 +5,31 @@ import type {
     ApiOrder,
     OrderCreatePayload,
     OrderQueryParams,
-    PaginatedResponse,
     CursorPaginatedResponse,
     CursorPaginationMeta,
     ExportFilterParams,
 } from "@/types/api";
 
+// Semua order yang cocok dengan filter (dipakai grafik laporan). Backend membatasi `limit` ke 100,
+// jadi data diambil per halaman sampai habis (sebelumnya limit 99999 diam-diam terpotong).
+const FETCH_ALL_PAGE_SIZE = 100;
+const FETCH_ALL_CONCURRENCY = 5;
+
 export async function fetchOrders(params?: OrderQueryParams): Promise<ApiOrder[]> {
-    // Set default limit to get all data if not specified
-    const queryParams = {
-        limit: 99999,
-        ...params,
-    };
-    const res = await api.get<PaginatedResponse<ApiOrder>>("/orders", { params: queryParams });
-    const ro = res.data?.responseObject;
-
-    // Normalize: backend may return { data, meta } object or flat array
-    const roObj = ro as unknown as Record<string, unknown> | undefined;
-    if (roObj && typeof roObj === "object" && !Array.isArray(roObj) && Array.isArray(roObj.data)) {
-        return roObj.data as ApiOrder[];
+    const first = await fetchOrdersPaginated({ ...params, page: 1, limit: FETCH_ALL_PAGE_SIZE });
+    const totalPages = first.meta.totalPages ?? 1;
+    const orders = [...first.data];
+    for (let start = 2; start <= totalPages; start += FETCH_ALL_CONCURRENCY) {
+        const pages = Array.from(
+            { length: Math.min(FETCH_ALL_CONCURRENCY, totalPages - start + 1) },
+            (_, i) => start + i
+        );
+        const results = await Promise.all(
+            pages.map((page) => fetchOrdersPaginated({ ...params, page, limit: FETCH_ALL_PAGE_SIZE }))
+        );
+        for (const r of results) orders.push(...r.data);
     }
-
-    return Array.isArray(ro) ? ro : [];
+    return orders;
 }
 
 const ITEMS_PER_PAGE = 20;

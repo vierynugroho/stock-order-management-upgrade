@@ -280,6 +280,19 @@ export function mapApiCustomersToCustomers(apiCustomers: ApiCustomer[] | undefin
 
 //  * Maps ApiProductListItem[] (from /products endpoint) to Product[]
 //  * This handles the nested structure from the API
+// Backend daftar produk mengembalikan satu baris per varian (masing-masing membawa daftar varian
+// lengkap); gabungkan per product.id (baris pertama dipakai) agar satu produk tampil sekali.
+export function dedupeProductListItems(items: ApiProductListItem[] | undefined | null): ApiProductListItem[] {
+    if (!Array.isArray(items)) return [];
+    const seen = new Set<string>();
+    return items.filter((item) => {
+        const id = item?.product?.id;
+        if (!id || seen.has(id)) return false;
+        seen.add(id);
+        return true;
+    });
+}
+
 export function mapApiProductsToProducts(apiProducts: ApiProductListItem[] | undefined | null): Product[] {
     if (!Array.isArray(apiProducts)) return [];
     return apiProducts.map(mapApiProductListItemToProduct);

@@ -17,6 +17,8 @@ export const PERMISSIONS = [
 	p("product.delete", "product", "delete", "Menghapus produk"),
 	p("product.export", "product", "export", "Export produk"),
 	p("product.import", "product", "import", "Import produk"),
+	p("product.stock-increase", "product", "stock-increase", "Menambah stok varian produk yang sudah ada"),
+	p("product.stock-decrease", "product", "stock-decrease", "Mengurangi stok varian produk yang sudah ada"),
 	p("category.create", "category", "create", "Membuat kategori"),
 	p("category.read", "category", "read", "Melihat kategori"),
 	p("category.update", "category", "update", "Mengubah kategori"),
@@ -84,7 +86,8 @@ export const LEGACY_ADMIN_ROLE_NAME = "Admin";
 
 /**
  * Set permission role Admin lama, DIBEKUKAN sebagai daftar eksplisit = hasil migrasi 007 (daftar Admin) + 012
- * (`category.read`, `report.orders.view`). Sengaja tidak diturunkan dari PERMISSIONS: kode katalog baru tidak boleh
+ * (`category.read`, `report.orders.view`) + 015 (`product.stock-increase`: Admin lama boleh menaikkan, tidak mengurangi
+ * stok). Sengaja tidak diturunkan dari PERMISSIONS: kode katalog baru tidak boleh
  * ikut masuk ke Admin warisan pada seed baru, karena DB hasil migrasi juga tidak mendapatkannya. Hanya dipakai seeder
  * untuk membuat role kustom "Admin" bagi user ADMIN lama bila belum ada; bukan template role bawaan.
  */
@@ -97,6 +100,7 @@ export const LEGACY_ADMIN_PERMISSIONS: readonly PermissionCode[] = [
 	"product.delete",
 	"product.export",
 	"product.import",
+	"product.stock-increase",
 	"category.read",
 	"customer.create",
 	"customer.read",

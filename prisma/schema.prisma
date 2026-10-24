@@ -13,6 +13,8 @@ datasource db {
 enum Roles {
   ADMIN
   SUPERADMIN
+  BRAND_ADMIN
+  BRAND_USER
 }
 
 enum PaymentStatus {
@@ -62,19 +64,24 @@ model User {
 }
 
 model Brand {
-  id          String   @id @default(uuid()) @db.Uuid
-  name        String
-  slug        String   @unique
-  description String?  @db.Text
-  email       String?
-  phoneNumber String?  @map("phone_number")
-  address     String?  @db.Text
-  owner       String?
-  logo        String?
-  banner      String?
-  isActive    Boolean  @default(true) @map("is_active")
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
+  id             String   @id @default(uuid()) @db.Uuid
+  name           String
+  slug           String   @unique
+  description    String?  @db.Text
+  email          String?
+  phoneNumber    String?  @map("phone_number")
+  address        String?  @db.Text
+  owner          String?
+  logo           String?
+  banner         String?
+  // Warna tema brand (hex #RRGGBB); NULL = pakai app_settings.
+  primaryLight   String?  @map("primary_light") @db.VarChar(7)
+  secondaryLight String?  @map("secondary_light") @db.VarChar(7)
+  primaryDark    String?  @map("primary_dark") @db.VarChar(7)
+  secondaryDark  String?  @map("secondary_dark") @db.VarChar(7)
+  isActive       Boolean  @default(true) @map("is_active")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
 
   userBrandRoles UserBrandRole[]
   roles          Role[]
@@ -88,6 +95,20 @@ model Brand {
   deliveryPlaces DeliveryPlace[]
 
   @@map("brands")
+}
+
+/// Pengaturan global aplikasi (singleton, id selalu 1; lihat prisma/sql/014). Default warna = tema app/globals.css.
+model AppSetting {
+  id             Int      @id @default(1) @db.SmallInt
+  appName        String   @default("Stock Management") @map("app_name") @db.VarChar(100)
+  logo           String?
+  primaryLight   String   @default("#6065F0") @map("primary_light") @db.VarChar(7)
+  secondaryLight String   @default("#F3F4F6") @map("secondary_light") @db.VarChar(7)
+  primaryDark    String   @default("#7377F2") @map("primary_dark") @db.VarChar(7)
+  secondaryDark  String   @default("#0F1629") @map("secondary_dark") @db.VarChar(7)
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("app_settings")
 }
 
 model Permission {

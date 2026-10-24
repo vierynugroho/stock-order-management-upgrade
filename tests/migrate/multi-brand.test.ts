@@ -57,7 +57,7 @@ async function migrateBefore(c: pg.Client, before: string, expectedFiles: number
   try {
     for (const f of readMigrationFiles().filter((f) => f.name < before)) copyFileSync(join("prisma/sql", f.name), join(dir, f.name));
     assert.equal(readMigrationFiles(dir).length, expectedFiles);
-    await applyPending(c, { dir, appliedBy: "test" });
+    return await applyPending(c, { dir, appliedBy: "test" });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -223,6 +223,8 @@ describe("migrasi multi-brand 006–013", () => {
         "011_user_brand_roles_brand_index.sql",
         "012_admin_default_read_access.sql",
         "013_brand_admin_brand_user_roles.sql",
+        "014_branding_and_app_settings.sql",
+        "015_stock_permissions_and_role_enum.sql",
       ]);
 
       const brand = await defaultBrand(c);
@@ -377,7 +379,8 @@ describe("migrasi multi-brand 006–013", () => {
       const adminBefore = await codesOf(ids.admin);
       const staffBefore = await codesOf(ids.staff);
 
-      assert.deepEqual(await applyPending(c, { appliedBy: "test" }), ["013_brand_admin_brand_user_roles.sql"]);
+      // Hanya sampai 013 (014+ diuji di branding-stock.test.ts).
+      assert.deepEqual(await migrateBefore(c, "014", 13), ["013_brand_admin_brand_user_roles.sql"]);
 
       const role = (id: string) =>
         c.query("SELECT name, is_default FROM roles WHERE id = $1", [id]).then((r) => r.rows[0] as { name: string; is_default: boolean });
@@ -398,10 +401,14 @@ describe("migrasi multi-brand 006–013", () => {
       );
 
       // Permission: Brand Admin lengkap (termasuk yang sempat hilang), Admin & Brand User & role kustom tidak berubah.
-      assert.equal((await codesOf(ids.owner)).length, PERMISSIONS.length);
-      assert.equal((await codesOf(ids.ownerB)).length, PERMISSIONS.length);
+      // Katalog di DB saat ini = sebelum 015 (tanpa 2 kode stok).
+      const catalogSize = await count(c, "permissions");
+      assert.equal(catalogSize, PERMISSIONS.length - 2);
+      assert.equal((await codesOf(ids.owner)).length, catalogSize);
+      assert.equal((await codesOf(ids.ownerB)).length, catalogSize);
       assert.deepEqual(await codesOf(ids.admin), adminBefore);
-      assert.deepEqual(adminBefore, [...LEGACY_ADMIN_PERMISSIONS].sort());
+      // Sebelum 015: set Admin lama tanpa product.stock-increase (kode itu baru ada sejak 015).
+      assert.deepEqual(adminBefore, LEGACY_ADMIN_PERMISSIONS.filter((code) => code !== "product.stock-increase").sort());
       assert.deepEqual(await codesOf(ids.staff), staffBefore);
       assert.deepEqual(await codesOf(customAdminId), ["order.read"]);
 

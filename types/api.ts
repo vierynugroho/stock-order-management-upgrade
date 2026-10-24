@@ -916,6 +916,22 @@ export interface ApiPlatformBrand {
     memberCount: number;
 }
 
+/** Role sebuah brand untuk Superadmin (`GET /platform/brands/:id/roles`). */
+export interface ApiPlatformBrandRole {
+    id: string;
+    name: string;
+    isDefault: boolean;
+    isBrandAdmin: boolean;
+    permissionCount: number;
+    memberCount: number;
+    members: { userId: string; fullname: string | null; email: string | null }[];
+}
+
+export interface ApiPlatformBrandRoles {
+    brand: { id: string; name: string; slug: string };
+    roles: ApiPlatformBrandRole[];
+}
+
 export interface CreateBrandPayload {
     name: string;
     slug: string;

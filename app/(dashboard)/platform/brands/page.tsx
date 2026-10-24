@@ -32,7 +32,7 @@ export default function PlatformBrandsPage() {
             <Building2 className="h-7 w-7 text-cyan" />
             Superadmin · Brand
           </h1>
-          <p className="page-description">Kelola semua brand dan Brand Admin-nya</p>
+          <p className="page-description">Kelola semua brand, Brand Admin, dan role per brand</p>
         </div>
         {!showForm && (
           <Button variant="gradient" onClick={() => setShowForm(true)}>

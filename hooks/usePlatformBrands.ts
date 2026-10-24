@@ -7,6 +7,7 @@ import type { CreateBrandPayload, NewMemberPayload } from "@/types/api";
 export const platformBrandKeys = {
     all: ["platformBrands"] as const,
     lists: () => [...platformBrandKeys.all, "list"] as const,
+    roles: (brandId: string) => [...platformBrandKeys.all, "roles", brandId] as const,
 };
 
 /** `enabled` = pelaku platform admin. */
@@ -18,14 +19,24 @@ export function usePlatformBrands(enabled = true) {
     });
 }
 
+/** Role satu brand; dimuat hanya saat baris brand dibuka (`enabled`). */
+export function usePlatformBrandRoles(brandId: string, enabled = true) {
+    return useQuery({
+        queryKey: platformBrandKeys.roles(brandId),
+        queryFn: () => platformService.fetchPlatformBrandRoles(brandId),
+        enabled,
+    });
+}
+
 /**
- * Daftar `brands` platform admin (BrandSwitcher) berasal dari `["currentUser"]`, jadi ikut dimuat ulang:
- * brand baru langsung muncul, dan bila admin menambahkan dirinya sebagai Brand Admin, role-nya ikut tampil.
+ * Daftar brand & role per brand ikut dimuat ulang (anggota Brand Admin bisa bertambah). Daftar `brands` platform admin
+ * (BrandSwitcher) berasal dari `["currentUser"]`, jadi ikut dimuat ulang: brand baru langsung muncul, dan bila admin
+ * menambahkan dirinya sebagai Brand Admin, role-nya ikut tampil.
  */
 function useInvalidatePlatformBrands() {
     const queryClient = useQueryClient();
     return () => {
-        queryClient.invalidateQueries({ queryKey: platformBrandKeys.lists() });
+        queryClient.invalidateQueries({ queryKey: platformBrandKeys.all });
         queryClient.invalidateQueries({ queryKey: authKeys.currentUser });
     };
 }

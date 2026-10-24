@@ -54,7 +54,7 @@ export function usePermissions(): PermissionsState {
 }
 
 /**
- * Ganti brand aktif: simpan token baru, kosongkan cache React Query, lalu muat ulang ke /dashboard.
+ * Ganti brand aktif: simpan token baru, kosongkan cache React Query, lalu muat ulang ke `redirectTo` (default /dashboard).
  * Dipakai navigasi penuh (bukan router.push) agar semua komponen yang sudah ter-mount (Header, Sidebar)
  * ikut memuat data brand baru — observer React Query lama tidak refetch setelah `queryClient.clear()`.
  */
@@ -63,13 +63,13 @@ export function useSwitchBrand() {
     const [switchingId, setSwitchingId] = useState<string | null>(null);
 
     const switchBrand = useCallback(
-        async (brandId: string): Promise<void> => {
+        async (brandId: string, redirectTo = "/dashboard"): Promise<void> => {
             setSwitchingId(brandId);
             try {
                 const token = await requestSwitchBrand(brandId);
                 saveToken(token);
                 queryClient.clear();
-                window.location.assign("/dashboard");
+                window.location.assign(redirectTo);
             } catch (error) {
                 setSwitchingId(null);
                 throw error;

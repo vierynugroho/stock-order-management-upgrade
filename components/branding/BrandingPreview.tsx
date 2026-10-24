@@ -1,4 +1,4 @@
-import { contrastForeground, type BrandColors } from "@/lib/branding";
+import { contrastForeground, hexToHslTriplet, primaryGradientEnd, type BrandColors } from "@/lib/branding";
 
 const hsl = (triplet: string) => `hsl(${triplet})`;
 
@@ -14,11 +14,22 @@ function PreviewCard({
   secondary: string;
   appName: string;
 }) {
+  // Sama dengan .gradient-primary / .gradient-text di globals.css + variabel dari BrandThemeProvider.
+  const end = primaryGradientEnd(primary, secondary, mode) ?? hexToHslTriplet(primary) ?? "0 0% 50%";
+  const gradient = `linear-gradient(135deg, ${primary} 0%, ${hsl(end)} 100%)`;
   const surface = mode === "light" ? { bg: "#FFFFFF", fg: "#030712", muted: "#6B7280", border: "#E5E7EB" } : { bg: "#030B1A", fg: "#E2E8F0", muted: "#94A3B8", border: "#1E293B" };
   return (
     <div className="rounded-xl border p-4 space-y-3" style={{ background: surface.bg, color: surface.fg, borderColor: surface.border }}>
       <div className="flex items-center justify-between">
-        <p className="text-sm font-semibold">{appName}</p>
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="h-6 w-6 shrink-0 rounded-md" style={{ background: gradient }} aria-hidden="true" />
+          <p
+            className="text-sm font-bold truncate"
+            style={{ background: gradient, WebkitBackgroundClip: "text", backgroundClip: "text", WebkitTextFillColor: "transparent" }}
+          >
+            {appName}
+          </p>
+        </div>
         <span className="text-[11px]" style={{ color: surface.muted }}>
           {mode === "light" ? "Light" : "Dark"}
         </span>
@@ -29,6 +40,12 @@ function PreviewCard({
           style={{ background: primary, color: hsl(contrastForeground(primary)) }}
         >
           Tombol utama
+        </span>
+        <span
+          className="rounded-lg px-3 py-1.5 text-sm font-medium"
+          style={{ background: gradient, color: hsl(contrastForeground(primary)) }}
+        >
+          Tombol gradient
         </span>
         <span
           className="rounded-lg px-3 py-1.5 text-sm font-medium"

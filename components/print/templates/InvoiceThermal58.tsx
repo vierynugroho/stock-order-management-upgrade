@@ -1,7 +1,7 @@
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { Order, PrintSetting } from "@/types";
-import Image from "next/image";
 import { BarcodeDisplay } from "@/components/print/BarcodeDisplay";
+import { PrintBrandMark } from "@/components/print/PrintBrandMark";
 
 interface Props {
   order: Order;
@@ -24,15 +24,7 @@ export function InvoiceThermal58({ order, setting, adminName }: Props) {
         {/* ================= HEADER ================= */}
         <div className="text-center px-2 pt-2 pb-1.5">
           {setting.showLogo && (
-            <Image
-              src="https://albana-grosir.my.id/logo/albana-clodi-logo.svg"
-              width={75}
-              height={32}
-              alt="Albana Grosir"
-              className="mx-auto"
-              style={{ width: "75px", height: "32px", objectFit: "contain" }}
-              priority
-            />
+            <PrintBrandMark width={75} height={32} className="mx-auto justify-center" />
           )}
           {setting.showShopInfo && (
             <p className="text-[8px] text-gray-500 mt-0.5">

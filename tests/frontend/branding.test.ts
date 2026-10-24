@@ -10,7 +10,9 @@ import {
   DEFAULT_BRANDING,
   FOREGROUND_DARK,
   FOREGROUND_LIGHT,
+  DEFAULT_GRADIENT_END,
   hexToHslTriplet,
+  primaryGradientEnd,
   isHexColor,
   LOGO_MAX_BYTES,
   mergeBrandColors,
@@ -66,11 +68,15 @@ describe("kontras foreground", () => {
     assert.equal(contrastRatio("#777777", "#777777"), 1);
   });
 
-  it("warna gelap/sedang → teks putih; warna terang → teks gelap", () => {
-    // Palet default primary (light & dark) tetap memakai teks putih seperti globals.css.
+  it("teks putih hanya bila kontras ≥ 4.5:1 (WCAG AA); warna terang/sedang → teks gelap", () => {
+    // Palet default tetap memakai foreground globals.css (pengecualian eksplisit): #7377F2 hanya 3.7:1 dengan putih.
     assert.equal(contrastForeground("#6065F0"), FOREGROUND_LIGHT);
     assert.equal(contrastForeground("#7377F2"), FOREGROUND_LIGHT);
-    assert.equal(contrastForeground("#0F1629"), FOREGROUND_LIGHT);
+    assert.equal(contrastForeground("#7377f2"), FOREGROUND_LIGHT);
+    // Warna non-default sekelas (~3.7:1) kini teks gelap.
+    assert.equal(contrastForeground("#7478F2"), FOREGROUND_DARK);
+    assert.equal(contrastForeground("#E11D48"), FOREGROUND_LIGHT); // rose 600, ≈4.7:1
+    assert.equal(contrastForeground("#0F1629"), "213 31% 91%"); // = .dark --secondary-foreground
     assert.equal(contrastForeground("#000000"), FOREGROUND_LIGHT);
     assert.equal(contrastForeground("#F3F4F6"), FOREGROUND_DARK);
     assert.equal(contrastForeground("#FFFFFF"), FOREGROUND_DARK);
@@ -82,30 +88,55 @@ describe("kontras foreground", () => {
 });
 
 describe("brandingThemeVars & brandingCss", () => {
-  it("variabel primary/secondary + foreground + ring", () => {
-    assert.deepEqual(brandingThemeVars("#6065F0", "#F3F4F6"), {
+  it("variabel primary/secondary + foreground + ring + ujung gradient", () => {
+    assert.deepEqual(brandingThemeVars("#6065F0", "#F3F4F6", "light"), {
       "--primary": "238 83% 66%",
       "--primary-foreground": FOREGROUND_LIGHT,
       "--ring": "238 83% 66%",
+      "--primary-gradient-end": "263 84% 58%",
       "--secondary": "220 14% 96%",
       "--secondary-foreground": FOREGROUND_DARK,
     });
   });
 
   it("warna tidak valid dilewati per pasangan", () => {
-    assert.deepEqual(brandingThemeVars("bad", "#000000"), {
+    assert.deepEqual(brandingThemeVars("bad", "#000000", "light"), {
       "--secondary": "0 0% 0%",
       "--secondary-foreground": FOREGROUND_LIGHT,
     });
-    assert.deepEqual(brandingThemeVars("bad", "bad"), {});
+    assert.deepEqual(brandingThemeVars("bad", "bad", "dark"), {});
+  });
+
+  it("ujung gradient: palet default = ungu globals.css (light & dark)", () => {
+    assert.deepEqual(DEFAULT_GRADIENT_END, { light: "263 84% 58%", dark: "263 84% 65%" });
+    assert.equal(primaryGradientEnd("#6065F0", "#F3F4F6", "light"), "263 84% 58%");
+    assert.equal(primaryGradientEnd("#7377F2", "#0F1629", "dark"), "263 84% 65%");
+    assert.equal(primaryGradientEnd("#6065f0", "#f3f4f6", "light"), "263 84% 58%");
+  });
+
+  it("ujung gradient: secondary brand bila diisi (bukan default mode itu), selain itu primary digeser hue +25°", () => {
+    // Secondary diisi brand → secondary.
+    assert.equal(primaryGradientEnd("#FF0000", "#00FF00", "light"), "120 100% 50%");
+    assert.equal(primaryGradientEnd("#FF0000", "#0000FF", "dark"), "240 100% 50%");
+    // Secondary = default mode itu (tidak diisi) → hue primary + 25.
+    assert.equal(primaryGradientEnd("#FF0000", "#F3F4F6", "light"), "25 100% 50%");
+    assert.equal(primaryGradientEnd("#FF0000", "#0F1629", "dark"), "25 100% 50%");
+    // Hue berputar melewati 360.
+    assert.equal(primaryGradientEnd("#FF0040", "#F3F4F6", "light"), "10 100% 50%");
+    // Primary default + secondary brand → secondary brand.
+    assert.equal(primaryGradientEnd("#6065F0", "#00FF00", "light"), "120 100% 50%");
+    // Primary tidak valid → null.
+    assert.equal(primaryGradientEnd("bad", "#00FF00", "light"), null);
+    const vars = brandingThemeVars("#FF0000", "#F3F4F6", "light");
+    assert.equal(vars["--primary-gradient-end"], "25 100% 50%");
   });
 
   it("CSS light di html:root dan dark di html.dark (mengalahkan :root / .dark di globals.css)", () => {
     const css = brandingCss(DEFAULT_BRANDING);
     assert.equal(
       css,
-      "html:root{--primary:238 83% 66%;--primary-foreground:0 0% 100%;--ring:238 83% 66%;--secondary:220 14% 96%;--secondary-foreground:224 71% 4%;}" +
-        "html.dark{--primary:238 83% 70%;--primary-foreground:0 0% 100%;--ring:238 83% 70%;--secondary:224 46% 11%;--secondary-foreground:0 0% 100%;}"
+      "html:root{--primary:238 83% 66%;--primary-foreground:0 0% 100%;--ring:238 83% 66%;--primary-gradient-end:263 84% 58%;--secondary:220 14% 96%;--secondary-foreground:224 71% 4%;}" +
+        "html.dark{--primary:238 83% 70%;--primary-foreground:0 0% 100%;--ring:238 83% 70%;--primary-gradient-end:263 84% 65%;--secondary:224 46% 11%;--secondary-foreground:213 31% 91%;}"
     );
     // Nilai tidak valid tidak bisa menyisipkan CSS.
     const evil = brandingCss(brand({ primaryLight: "#000000}body{display:none", secondaryLight: "x", primaryDark: "y", secondaryDark: "z" }));

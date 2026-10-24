@@ -2,6 +2,7 @@ import { formatCurrency, formatDate } from "@/lib/utils";
 import { Order, PrintSetting } from "@/types";
 import Image from "next/image";
 import { BarcodeDisplay } from "@/components/print/BarcodeDisplay";
+import { PrintBrandMark } from "@/components/print/PrintBrandMark";
 
 interface Props {
   order: Order;
@@ -22,14 +23,7 @@ export function ShippingLabel({ order, setting, adminName }: Props) {
         <div className="flex justify-between items-center px-4 py-3 border-b border-gray-300 bg-gray-50">
           <div className="flex flex-col gap-0.5">
             {setting.showLogo && (
-              <Image
-                src="https://albana-grosir.my.id/logo/albana-clodi-logo.svg"
-                width={120}
-                height={54}
-                alt="Albana Grosir"
-                style={{ width: "140px", height: "74px", objectFit: "contain" }}
-                priority
-              />
+              <PrintBrandMark width={140} height={74} />
             )}
             {setting.showShopInfo && (
               <p className="text-[9px] text-gray-500 tracking-wide">

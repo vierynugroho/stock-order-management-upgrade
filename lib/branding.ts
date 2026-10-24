@@ -71,20 +71,67 @@ export const FOREGROUND_LIGHT = "0 0% 100%";
 export const FOREGROUND_DARK = "224 71% 4%";
 
 /**
- * Warna teks di atas `hex`. Putih selama kontrasnya ≥ 3:1 (WCAG untuk teks tebal/komponen UI) — sehingga primary
- * bawaan (#6065F0 / #7377F2) tetap berteks putih seperti tema sekarang; warna terang (kuning, abu muda) → teks gelap.
+ * Foreground palet bawaan persis seperti app/globals.css (pengecualian eksplisit dari aturan kontras): #7377F2 hanya
+ * ±3.7:1 dengan putih tetapi tema bawaan memakai teks putih; secondary dark memakai `213 31% 91%`.
+ */
+const DEFAULT_FOREGROUNDS: Readonly<Record<string, string>> = {
+  [DEFAULT_APP_SETTINGS.primaryLight]: FOREGROUND_LIGHT,
+  [DEFAULT_APP_SETTINGS.primaryDark]: FOREGROUND_LIGHT,
+  [DEFAULT_APP_SETTINGS.secondaryLight]: FOREGROUND_DARK,
+  [DEFAULT_APP_SETTINGS.secondaryDark]: "213 31% 91%",
+};
+
+/**
+ * Warna teks di atas `hex`: putih bila kontrasnya dengan putih ≥ 4.5:1 (WCAG AA teks normal), selain itu teks gelap.
+ * Nilai palet bawaan memakai foreground globals.css (DEFAULT_FOREGROUNDS).
  */
 export const contrastForeground = (hex: string): string =>
-  contrastRatio(hex, "#FFFFFF") >= 3 ? FOREGROUND_LIGHT : FOREGROUND_DARK;
+  DEFAULT_FOREGROUNDS[hex.toUpperCase()] ??
+  (contrastRatio(hex, "#FFFFFF") >= 4.5 ? FOREGROUND_LIGHT : FOREGROUND_DARK);
+
+export type ThemeMode = "light" | "dark";
+
+/** Ujung gradient bawaan (`.gradient-primary` / `.gradient-text`) = --purple globals.css per mode. */
+export const DEFAULT_GRADIENT_END: Readonly<Record<ThemeMode, string>> = { light: "263 84% 58%", dark: "263 84% 65%" };
+
+const DEFAULT_COLORS: Readonly<Record<ThemeMode, { primary: string; secondary: string }>> = {
+  light: { primary: DEFAULT_APP_SETTINGS.primaryLight, secondary: DEFAULT_APP_SETTINGS.secondaryLight },
+  dark: { primary: DEFAULT_APP_SETTINGS.primaryDark, secondary: DEFAULT_APP_SETTINGS.secondaryDark },
+};
+
+/** Geser hue triplet "H S% L%" sebanyak `deg` derajat. */
+const shiftHue = (triplet: string, deg: number) => {
+  const [h, ...rest] = triplet.split(" ");
+  return [String((Number(h) + deg + 360) % 360), ...rest].join(" ");
+};
+
+/**
+ * Ujung gradient primary untuk satu mode (triplet HSL; null bila primary tidak valid):
+ * - palet bawaan (primary & secondary = default mode itu) → ungu globals.css;
+ * - secondary diisi brand (≠ default mode itu) → secondary;
+ * - selain itu → primary dengan hue +25° (jarak hue primary → ungu di palet bawaan).
+ * Branding dari server sudah efektif (fallback global), jadi "diisi" = berbeda dari default.
+ */
+export function primaryGradientEnd(primary: string, secondary: string, mode: ThemeMode): string | null {
+  const p = hexToHslTriplet(primary);
+  if (!p) return null;
+  const def = DEFAULT_COLORS[mode];
+  const secondaryValid = isHexColor(secondary);
+  const secondaryIsDefault = !secondaryValid || secondary.toUpperCase() === def.secondary;
+  if (primary.toUpperCase() === def.primary && secondaryIsDefault) return DEFAULT_GRADIENT_END[mode];
+  if (!secondaryIsDefault) return hexToHslTriplet(secondary);
+  return shiftHue(p, 25);
+}
 
 /** Variabel tema untuk satu mode (light / dark). Warna tidak valid dilewati (nilai globals.css tetap berlaku). */
-export function brandingThemeVars(primary: string, secondary: string): Record<string, string> {
+export function brandingThemeVars(primary: string, secondary: string, mode: ThemeMode): Record<string, string> {
   const vars: Record<string, string> = {};
   const p = hexToHslTriplet(primary);
   if (p) {
     vars["--primary"] = p;
     vars["--primary-foreground"] = contrastForeground(primary);
     vars["--ring"] = p;
+    vars["--primary-gradient-end"] = primaryGradientEnd(primary, secondary, mode) ?? p;
   }
   const s = hexToHslTriplet(secondary);
   if (s) {
@@ -107,8 +154,8 @@ const block = (selector: string, vars: Record<string, string>) => {
  * Hanya nilai hasil hexToHslTriplet yang masuk, jadi string branding tidak bisa menyisipkan CSS.
  */
 export const brandingCss = (b: Pick<Branding, BrandingColorField>): string =>
-  block("html:root", brandingThemeVars(b.primaryLight, b.secondaryLight)) +
-  block("html.dark", brandingThemeVars(b.primaryDark, b.secondaryDark));
+  block("html:root", brandingThemeVars(b.primaryLight, b.secondaryLight, "light")) +
+  block("html.dark", brandingThemeVars(b.primaryDark, b.secondaryDark, "dark"));
 
 /** Branding efektif untuk UI: dari `/auth/current` (sudah login) → `/app-settings/public` → bawaan; warna tak valid diganti per field. */
 export function resolveBranding(current?: Branding | null, publicBranding?: Branding | null): Branding {

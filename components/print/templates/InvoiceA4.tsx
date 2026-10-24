@@ -1,7 +1,7 @@
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { Order, PrintSetting } from "@/types";
-import Image from "next/image";
 import { BarcodeDisplay } from "@/components/print/BarcodeDisplay";
+import { PrintBrandMark } from "@/components/print/PrintBrandMark";
 
 interface Props {
   order: Order;
@@ -20,14 +20,7 @@ export function InvoiceA4({ order, setting, adminName }: Props) {
         <div className="flex justify-between items-start px-6 py-4 border-b-2 border-gray-800">
           <div className="flex flex-col gap-1">
             {setting.showLogo && (
-              <Image
-                src="https://albana-grosir.my.id/logo/albana-clodi-logo.svg"
-                width={140}
-                height={75}
-                alt="Albana Grosir"
-                style={{ width: "140px", height: "75px", objectFit: "contain" }}
-                priority
-              />
+              <PrintBrandMark width={140} height={75} />
             )}
             {setting.showShopInfo && (
               <p className="text-[9px] text-gray-500 tracking-wide mt-0.5">

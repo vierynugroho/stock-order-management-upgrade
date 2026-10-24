@@ -37,6 +37,8 @@
   --orange-light: 25 95% 95%;
   --purple: 263 84% 58%;
   --purple-light: 263 84% 96%;
+  /* Ujung gradient primary (.gradient-primary / .gradient-text); BrandThemeProvider menimpanya per brand. */
+  --primary-gradient-end: 263 84% 58%;
   --teal: 166 72% 40%;
   --teal-light: 166 72% 95%;
   --radius: 0.625rem;
@@ -88,6 +90,7 @@
   --orange-light: 25 95% 15%;
   --purple: 263 84% 65%;
   --purple-light: 263 84% 15%;
+  --primary-gradient-end: 263 84% 65%;
   --teal: 166 72% 50%;
   --teal-light: 166 72% 15%;
 }
@@ -146,7 +149,7 @@
   background: linear-gradient(
     135deg,
     hsl(var(--primary)) 0%,
-    hsl(var(--purple)) 100%
+    hsl(var(--primary-gradient-end)) 100%
   );
 }
 .gradient-success {
@@ -204,7 +207,7 @@
   background: linear-gradient(
     135deg,
     hsl(var(--primary)) 0%,
-    hsl(var(--purple)) 100%
+    hsl(var(--primary-gradient-end)) 100%
   );
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;

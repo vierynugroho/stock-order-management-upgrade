@@ -128,7 +128,8 @@ export class CustomerService {
           skip,
           take: limit,
         }),
-        prismaClient().customer.count(),
+        // total mengikuti filter yang sama agar meta.totalPages benar saat mencari/memfilter
+        prismaClient().customer.count({ where: query.where }),
       ]);
 
       const response: PaginatedResponse<Customer> = {

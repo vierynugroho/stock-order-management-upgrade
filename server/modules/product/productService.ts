@@ -286,7 +286,8 @@ class ProductService {
             },
           },
         }),
-        prismaClient().product.count(),
+        // total mengikuti filter yang sama agar meta.totalPages benar saat mencari/memfilter
+        prismaClient().product.count({ where: queryArgs.where }),
       ]);
 
       // biome-ignore lint/suspicious/noExplicitAny: <explanation>

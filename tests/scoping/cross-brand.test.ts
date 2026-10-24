@@ -295,6 +295,42 @@ describe("isolasi lintas brand", () => {
     assert.equal(row.name, B_CUSTOMER_NAME);
   });
 
+  // ---------------------------------------------------------------- pagination list (meta brand aktif + filter)
+  it("GET /api/customers?page&limit → meta.totalItems mengikuti brand aktif dan filter pencarian", async () => {
+    const base = basePrisma();
+    const all = await call(customersRoute.GET, { url: "/api/customers?page=1&limit=5", token: ownerA });
+    assert.equal(all.status, 200, JSON.stringify(all.body));
+    const totalA = await base.customer.count({ where: { brandId: defaultBrandId } });
+    assert.equal(all.body.responseObject.meta.totalItems, totalA);
+    assert.ok(all.body.responseObject.data.length <= 5);
+
+    const res = await call(customersRoute.GET, { url: "/api/customers?page=1&limit=5&search=Customer%20A", token: ownerA });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    const expected = await base.customer.count({
+      where: { brandId: defaultBrandId, name: { contains: "Customer A", mode: "insensitive" } },
+    });
+    assert.ok(expected > 0);
+    assert.equal(res.body.responseObject.meta.totalItems, expected);
+    assert.equal(res.body.responseObject.meta.totalPages, Math.ceil(expected / 5));
+  });
+
+  it("GET /api/products?page&limit → meta.totalItems mengikuti brand aktif dan filter pencarian", async () => {
+    const base = basePrisma();
+    const res = await call(productsRoute.GET, { url: "/api/products?page=1&limit=5&search=Produk-A-Cross", token: ownerA });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    const expected = await base.product.count({
+      where: { brandId: defaultBrandId, name: { contains: "Produk-A-Cross", mode: "insensitive" } },
+    });
+    assert.equal(expected, 1);
+    assert.equal(res.body.responseObject.meta.totalItems, expected);
+    assert.equal(res.body.responseObject.meta.totalPages, 1);
+
+    const all = await call(productsRoute.GET, { url: "/api/products?page=1&limit=100&search=", token: ownerA });
+    assert.equal(all.status, 200, JSON.stringify(all.body));
+    assert.equal(all.body.responseObject.meta.totalItems, await base.product.count({ where: { brandId: defaultBrandId } }));
+    assert.ok(!JSON.stringify(all.body).includes(B.productId));
+  });
+
   // ---------------------------------------------------------------- id di body
   it("POST /api/orders dengan ordererCustomerId brand B → 404", async () => {
     const before = await basePrisma().order.count();

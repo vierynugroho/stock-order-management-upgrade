@@ -1,10 +1,11 @@
-import { readLocalObject } from "@/server/lib/storage";
+import { readObject } from "@/server/lib/storage";
 import { LOGO_TYPES } from "@/server/modules/upload/service";
 import type { NextRequest } from "next/server";
 
-// Menyajikan file driver storage `local` (URL `/uploads/<key>`). Dibutuhkan karena `next start` hanya menyajikan isi
-// public/ yang sudah ada saat build, dan direktori local sengaja di luar public/. Hanya tipe raster logo (png/jpg/webp);
-// header nosniff + CSP sandbox agar file tidak pernah dieksekusi sebagai dokumen aktif.
+// Menyajikan file storage lewat URL `/uploads/<key>`: driver `local` (direktori di luar public/) dan driver `s3` tanpa
+// S3_PUBLIC_URL (server membaca dari bucket, bucket boleh privat). Hanya folder logo (`brands/`, `app/`) dan tipe raster
+// logo (png/jpg/webp); header nosniff + CSP sandbox agar file tidak pernah dieksekusi sebagai dokumen aktif.
+const ALLOWED_PREFIXES = ["brands/", "app/"];
 const CONTENT_TYPES: Record<string, string> = Object.fromEntries(
 	Object.entries(LOGO_TYPES).map(([type, ext]) => [ext, type]),
 );
@@ -15,9 +16,10 @@ const notFound = () => new Response("Not Found", { status: 404 });
 export async function GET(_req: NextRequest, context: { params: Promise<{ key: string[] }> }): Promise<Response> {
 	const { key: parts } = await context.params;
 	const key = (parts ?? []).join("/");
+	if (!ALLOWED_PREFIXES.some((prefix) => key.startsWith(prefix))) return notFound();
 	const type = CONTENT_TYPES[key.split(".").pop()?.toLowerCase() ?? ""];
 	if (!type) return notFound();
-	const file = await readLocalObject(key);
+	const file = await readObject(key);
 	if (!file) return notFound();
 	return new Response(new Uint8Array(file), {
 		headers: {

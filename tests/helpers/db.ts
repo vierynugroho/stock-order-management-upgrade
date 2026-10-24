@@ -8,6 +8,10 @@ import { applyPending } from "../../scripts/lib/migrator.mjs";
 
 // Muat .env.local/.env (tidak menimpa variabel yang sudah di-set) agar TEST_DATABASE_URL berkredensial terbaca.
 for (const file of [".env.local", ".env"]) if (existsSync(file)) process.loadEnvFile(file);
+// Test tidak boleh menyentuh storage sungguhan (mis. bucket R2 produksi dari .env): paksa driver local dan buang
+// kredensial S3. Test yang butuh direktori khusus menyetel STORAGE_LOCAL_DIR sendiri.
+process.env.STORAGE_DRIVER = "local";
+for (const key of Object.keys(process.env)) if (key.startsWith("S3_")) delete process.env[key];
 
 export const TEST_DB_URL =
   process.env.TEST_DATABASE_URL ?? "postgresql://localhost:5432/albana_test";

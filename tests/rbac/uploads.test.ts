@@ -10,7 +10,8 @@ import { after, before, describe, it } from "node:test";
 import * as uploadsFileRoute from "../../app/uploads/[...key]/route";
 import * as uploadLogoRoute from "../../app/api/uploads/logo/route";
 import { basePrisma } from "../../server/config/prisma";
-import { deleteObject, putObject } from "../../server/lib/storage";
+import { deleteObject, publicUrlFor, putObject } from "../../server/lib/storage";
+import { brandFolder } from "../../server/modules/upload/service";
 import { migrateTestDb } from "../helpers/db";
 import { NextRequest } from "next/server";
 import { call, loginAs, tokenFor } from "../helpers/http";
@@ -29,6 +30,7 @@ const SVG_BYPASS = [
 
 let dir: string;
 let brandId: string;
+let brandFolderKey: string;
 let superId: string;
 let brandAdminToken: string;
 let legacyAdminToken: string;
@@ -83,11 +85,16 @@ describe("storage local & upload logo", () => {
   });
 
   it("driver s3 tanpa konfigurasi → error jelas", async () => {
+    // Prisma Client memuat ulang .env saat dibuat, jadi kredensial S3 asli bisa muncul lagi: buang di sini agar test
+    // ini tidak pernah menulis ke bucket sungguhan.
+    const saved = Object.fromEntries(Object.entries(process.env).filter(([key]) => key.startsWith("S3_")));
+    for (const key of Object.keys(saved)) delete process.env[key];
     process.env.STORAGE_DRIVER = "s3";
     try {
       await assert.rejects(putObject({ key: "x.png", body: PNG, contentType: "image/png" }), /S3_BUCKET/);
     } finally {
       process.env.STORAGE_DRIVER = "local";
+      Object.assign(process.env, saved);
     }
   });
 
@@ -174,7 +181,11 @@ describe("storage local & upload logo", () => {
     assert.equal((await upload(brandAdminToken, form(exact, "image/png"))).status, 201);
   });
 
-  it("logo brand (shop.manage): URL /uploads/brands/<brandId>/logo-<ts>.<ext>, file tertulis", async () => {
+  it("logo brand (shop.manage): URL /uploads/brands/<slug>-<id6>/logo-<ts>.<ext>, file tertulis", async () => {
+    if (!brandFolderKey) {
+      const brand = await basePrisma().brand.findUniqueOrThrow({ where: { id: brandId }, select: { id: true, slug: true } });
+      brandFolderKey = brandFolder(brand);
+    }
     for (const [body, type, ext] of [
       [PNG, "image/png", "png"],
       [JPEG, "image/jpeg", "jpg"],
@@ -183,7 +194,7 @@ describe("storage local & upload logo", () => {
       const res = await upload(brandAdminToken, form(body, type));
       assert.equal(res.status, 201, JSON.stringify(res.body));
       const { url } = res.body.responseObject;
-      assert.match(url, new RegExp(`^/uploads/brands/${brandId}/logo-\\d+\\.${ext}$`));
+      assert.match(url, new RegExp(`^/uploads/${brandFolderKey}/logo-\\d+\\.${ext}$`));
       assert.deepEqual(readFileSync(localPath(url)), body);
     }
   });
@@ -195,7 +206,8 @@ describe("storage local & upload logo", () => {
     assert.ok(existsSync(localPath(global.body.responseObject.url)));
     const inBrand = await upload(tokenFor(superId, brandId), form(PNG, "image/png"));
     assert.equal(inBrand.status, 201);
-    assert.match(inBrand.body.responseObject.url, new RegExp(`^/uploads/brands/${brandId}/logo-\\d+\\.png$`));
+    const brand = await basePrisma().brand.findUniqueOrThrow({ where: { id: brandId }, select: { id: true, slug: true } });
+    assert.match(inBrand.body.responseObject.url, new RegExp(`^/uploads/${brandFolder(brand)}/logo-\\d+\\.png$`));
   });
 
   it("GET /uploads/<key> menyajikan file local dengan content-type & header aman; key tidak aman/tidak ada/svg → 404", async () => {
@@ -215,5 +227,19 @@ describe("storage local & upload logo", () => {
     assert.equal((await get(["app", "lama.svg"])).status, 404);
     assert.equal((await get(["..", "..", "etc", "passwd"])).status, 404);
     assert.equal((await get(["app", "tidak-ada.png"])).status, 404);
+    // Hanya folder logo (brands/, app/) yang disajikan, walau file-nya ada.
+    await putObject({ key: "lain/rahasia.png", body: PNG, contentType: "image/png" });
+    assert.equal((await get(["lain", "rahasia.png"])).status, 404);
+  });
+
+  it("brandFolder: brands/<slug>-<6 karakter id>, slug disaring agar aman", () => {
+    assert.equal(brandFolder({ id: "19142ef8-aaaa-bbbb-cccc-dddddddddddd", slug: "albana-clodi" }), "brands/albana-clodi-19142e");
+    assert.equal(brandFolder({ id: "abcdef12-0000-0000-0000-000000000000", slug: "Toko ../Contoh" }), "brands/toko-contoh-abcdef");
+    assert.equal(brandFolder({ id: "abcdef12-0000-0000-0000-000000000000", slug: "---" }), "brands/brand-abcdef");
+  });
+
+  it("publicUrlFor: S3_PUBLIC_URL kosong → /uploads/<key> (disajikan aplikasi); diisi → base URL publik", () => {
+    assert.equal(publicUrlFor(null, "brands/x-123456/logo-1.png"), "/uploads/brands/x-123456/logo-1.png");
+    assert.equal(publicUrlFor("https://assets.contoh.com", "app/logo-1.png"), "https://assets.contoh.com/app/logo-1.png");
   });
 });

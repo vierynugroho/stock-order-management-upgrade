@@ -34,6 +34,15 @@ const badRequest = (message: string) => ServiceResponse.failure(message, null, S
 
 export const isLogoType = (type: string): type is LogoType => Object.hasOwn(LOGO_TYPES, type);
 
+/**
+ * Folder upload per brand: `brands/<slug>-<6 karakter awal id>`, mudah dikenali di dashboard storage. Potongan id
+ * menjaga folder tetap unik meski slug diganti/dipakai ulang; slug disaring agar selalu aman sebagai key.
+ */
+export const brandFolder = (brand: { id: string; slug: string }): string => {
+	const slug = brand.slug.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "") || "brand";
+	return `brands/${slug}-${brand.id.replace(/-/g, "").slice(0, 6)}`;
+};
+
 class UploadService {
 	/** Simpan logo di `<prefix>/logo-<timestamp>.<ext>` dan kembalikan `{ url }`. */
 	public async uploadLogo(prefix: string, file: UploadedFile | undefined) {

@@ -101,8 +101,15 @@ Menu/halaman ditampilkan berdasarkan permission brand aktif (`lib/permissions.ts
     hanya disajikan oleh `app/uploads/[...key]/route.ts` dengan header `nosniff` + CSP sandbox.
     Butuh disk persisten — tidak cocok untuk serverless/container tanpa volume.
   - `s3`: bucket S3-compatible lewat `S3_ENDPOINT`, `S3_REGION` (default `auto`), `S3_BUCKET`, `S3_ACCESS_KEY_ID`,
-    `S3_SECRET_ACCESS_KEY`, `S3_PUBLIC_URL`. Rekomendasi termurah: **Cloudflare R2** (tanpa biaya egress); lihat
-    `.env.example`.
+    `S3_SECRET_ACCESS_KEY`, `S3_PUBLIC_URL` (opsional). Rekomendasi termurah: **Cloudflare R2** (tanpa biaya egress);
+    lihat `.env.example`.
+    - `S3_PUBLIC_URL` kosong → URL `/uploads/<key>`; aplikasi membaca file dari bucket (bucket boleh privat) dan
+      menyajikannya dengan header aman + cache 1 tahun. Dipakai bila belum ada custom domain, karena `*.r2.dev`
+      diblokir sebagian ISP di Indonesia.
+    - `S3_PUBLIC_URL` diisi custom domain R2 (mis. `https://assets.domainanda.com`) → logo langsung lewat CDN
+      Cloudflare. Logo lama ber-URL `/uploads/...` tetap tersaji lewat aplikasi.
+  - Folder: logo brand di `brands/<slug>-<6 karakter id brand>/logo-<waktu>.<ext>`, logo aplikasi di
+    `app/logo-<waktu>.<ext>`; route `/uploads` hanya menyajikan kedua folder itu.
 - `POST /api/uploads/logo` (multipart field `file`, PNG/JPEG/WEBP — SVG tidak didukung, maks 2 MB; body tanpa
   `Content-Length` atau melebihi batas → 413 sebelum dibaca) → `{ url }`. Di brand aktif butuh
   `shop.manage` (logo brand); platform admin di mode Global mengunggah logo aplikasi.

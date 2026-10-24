@@ -5,7 +5,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Plus, Users, Loader2, Download, Upload } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCustomers, useDeleteCustomer, useImportCustomers, useExportCustomers } from "@/hooks/useCustomers";
+import {
+  useCustomersPage,
+  useCustomerCategoryCounts,
+  useDeleteCustomer,
+  useImportCustomers,
+  useExportCustomers,
+} from "@/hooks/useCustomers";
 import { useToast } from "@/hooks/use-toast";
 import { mapApiCustomersToCustomers } from "@/lib/mappers";
 import { getApiErrorMessage } from "@/lib/utils";
@@ -13,13 +19,73 @@ import type { Customer } from "@/types";
 import type { ExportFilterParams } from "@/types/api";
 import { CustomerStats } from "@/components/customer/CustomerStats";
 import { CustomerExportDialog } from "@/components/customer/CustomerExportDialog";
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { ErrorState } from "@/components/shared/ErrorState";
+import { getTotalPages } from "@/lib/pagination";
+import { usePageSize } from "@/hooks/usePageSize";
+
+// Nilai filter kategori di UI → enum API.
+const CATEGORY_TO_API: Record<string, string> = {
+  customer: "CUSTOMER",
+  reseller: "RESELLER",
+  agen: "AGENT",
+  member: "MEMBER",
+  dropshipper: "DROPSHIPPER",
+};
+const SEARCH_DEBOUNCE_MS = 400;
 
 export default function CustomersPage() {
   const router = useRouter();
-  const { data: apiCustomers = [], isLoading, isError, refetch } = useCustomers();
+  const [searchInput, setSearchInput] = useState("");
+  const [search, setSearch] = useState("");
+  const [filterCategory, setFilterCategory] = useState("all");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = usePageSize("customers");
+
+  // Pencarian dikirim ke server setelah jeda mengetik; halaman kembali ke 1.
+  useEffect(() => {
+    const trimmed = searchInput.trim();
+    if (trimmed === search) return;
+    const timer = setTimeout(() => {
+      setSearch(trimmed);
+      setPage(1);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [searchInput, search]);
+
+  const handleFilterChange = useCallback((value: string) => {
+    setFilterCategory(value);
+    setPage(1);
+  }, []);
+  const handlePageSizeChange = useCallback(
+    (size: number) => {
+      setPageSize(size);
+      setPage(1);
+    },
+    [setPageSize]
+  );
+
+  const queryParams = useMemo(
+    () => ({
+      page,
+      limit: pageSize,
+      ...(search ? { search } : {}),
+      ...(CATEGORY_TO_API[filterCategory] ? { category: CATEGORY_TO_API[filterCategory] } : {}),
+    }),
+    [page, pageSize, search, filterCategory]
+  );
+  const { data, isLoading, isError, isFetching, isPlaceholderData, refetch } =
+    useCustomersPage(queryParams);
+  const { counts, isLoading: isLoadingCounts } = useCustomerCategoryCounts();
+  const totalItems = data?.meta.totalItems ?? 0;
+
+  // Data berkurang (mis. setelah hapus) → clamp ke halaman terakhir yang ada.
+  useEffect(() => {
+    if (!data || isPlaceholderData) return;
+    const lastPage = getTotalPages(data.meta.totalItems, pageSize);
+    if (page > lastPage) setPage(lastPage);
+  }, [data, isPlaceholderData, page, pageSize]);
   const deleteMutation = useDeleteCustomer();
   const importMutation = useImportCustomers();
   const exportMutation = useExportCustomers();
@@ -27,7 +93,7 @@ export default function CustomersPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isExportDialogOpen, setIsExportDialogOpen] = useState(false);
 
-  const customers: Customer[] = mapApiCustomersToCustomers(apiCustomers);
+  const customers: Customer[] = useMemo(() => mapApiCustomersToCustomers(data?.items), [data]);
 
   const handleDelete = (customerId: string) => {
     if (!confirm("Hapus customer ini?")) return;
@@ -124,7 +190,7 @@ export default function CustomersPage() {
           </div>
         </div>
 
-        <CustomerStats customers={[]} isLoading={true} />
+        <CustomerStats counts={counts} isLoading={true} />
 
         <LoadingState />
       </div>
@@ -150,9 +216,9 @@ export default function CustomersPage() {
           </h1>
           <p className="page-description">
             Kelola semua data customer Anda
-            {customers.length > 0 && (
+            {counts.ALL > 0 && (
               <span className="ml-2 text-xs text-muted-foreground">
-                ({customers.length} total data)
+                ({counts.ALL.toLocaleString("id-ID")} total data)
               </span>
             )}
           </p>
@@ -203,13 +269,23 @@ export default function CustomersPage() {
         </div>
       </div>
 
-      <CustomerStats customers={customers} />
+      <CustomerStats counts={counts} isLoading={isLoadingCounts} />
 
       <CustomerTable
         customers={customers}
         onEdit={(c) => router.push(`/customers/${c.id}`)}
         onView={(c) => router.push(`/customers/${c.id}`)}
         onDelete={handleDelete}
+        searchQuery={searchInput}
+        onSearchChange={setSearchInput}
+        filterCategory={filterCategory}
+        onFilterChange={handleFilterChange}
+        page={page}
+        pageSize={pageSize}
+        totalItems={totalItems}
+        onPageChange={setPage}
+        onPageSizeChange={handlePageSizeChange}
+        isFetching={isFetching}
       />
 
       <CustomerExportDialog

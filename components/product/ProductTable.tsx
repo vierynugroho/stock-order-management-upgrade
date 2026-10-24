@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, memo, useCallback } from "react";
-import { Button, IconButton } from "@/components/ui/button";
+import { memo } from "react";
+import { IconButton } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import {
@@ -9,18 +9,24 @@ import {
   Trash2,
   Eye,
   Package,
-  ChevronLeft,
-  ChevronRight,
 } from "lucide-react";
 import { formatCurrency } from "@/lib/utils";
 import type { Product } from "@/types";
 import { usePermissions } from "@/hooks/usePermissions";
+import { Pagination } from "@/components/shared/Pagination";
 
 interface ProductTableProps {
+  /** Produk pada halaman aktif (sudah dipaginasi server). */
   products: Product[];
   onEdit: (product: Product) => void;
   onDelete: (productId: string) => void;
   onView: (product: Product) => void;
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (pageSize: number) => void;
+  isFetching?: boolean;
 }
 
 type ProductType = Product["type"];
@@ -230,96 +236,24 @@ const ProductMobileCard = memo(function ProductMobileCard({
   );
 });
 
-interface PaginationProps {
-  currentPage: number;
-  totalPages: number;
-  startIndex: number;
-  endIndex: number;
-  totalItems: number;
-  onPageChange: (page: number) => void;
-}
-
-const Pagination = memo(function Pagination({
-  currentPage,
-  totalPages,
-  startIndex,
-  endIndex,
-  totalItems,
-  onPageChange,
-}: PaginationProps) {
-  return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between p-4 border-t bg-muted/20">
-      <p className="text-sm text-muted-foreground">
-        Menampilkan{" "}
-        <span className="font-semibold text-foreground">
-          {startIndex + 1} - {Math.min(endIndex, totalItems)}
-        </span>{" "}
-        dari <span className="font-semibold text-foreground">{totalItems}</span>{" "}
-        produk
-      </p>
-      <div className="flex items-center gap-1">
-        <Button
-          variant="outline"
-          size="icon"
-          className="h-8 w-8"
-          onClick={() => onPageChange(currentPage - 1)}
-          disabled={currentPage === 1}
-        >
-          <ChevronLeft className="h-4 w-4" />
-        </Button>
-
-        {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => i + 1).map(
-          (page) => (
-            <Button
-              key={page}
-              variant={page === currentPage ? "default" : "ghost"}
-              size="sm"
-              className="h-8 w-8 p-0"
-              onClick={() => onPageChange(page)}
-            >
-              {page}
-            </Button>
-          )
-        )}
-
-        <Button
-          variant="outline"
-          size="icon"
-          className="h-8 w-8"
-          onClick={() => onPageChange(currentPage + 1)}
-          disabled={currentPage === totalPages}
-        >
-          <ChevronRight className="h-4 w-4" />
-        </Button>
-      </div>
-    </div>
-  );
-});
-
 export function ProductTable({
   products,
   onEdit,
   onDelete,
   onView,
+  page,
+  pageSize,
+  totalItems,
+  onPageChange,
+  onPageSizeChange,
+  isFetching,
 }: ProductTableProps) {
-  const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 10;
-
-  const totalPages = Math.ceil(products.length / itemsPerPage);
-  const startIndex = (currentPage - 1) * itemsPerPage;
-  const endIndex = startIndex + itemsPerPage;
-  const paginatedProducts = products.slice(startIndex, endIndex);
-
-  const handlePageChange = useCallback((page: number) => {
-    setCurrentPage(page);
-  }, []);
-
   return (
     <div className="space-y-4">
       <Card className="overflow-hidden">
         {/* Mobile Card Layout */}
         <div className="md:hidden">
-          {paginatedProducts.length === 0 ? (
+          {products.length === 0 ? (
             <div className="p-8 text-center">
               <div className="py-12">
                 <div className="h-16 w-16 rounded-2xl bg-success/10 flex items-center justify-center mx-auto mb-4">
@@ -330,9 +264,9 @@ export function ProductTable({
               </div>
             </div>
           ) : (
-            paginatedProducts.map((product, index) => (
+            products.map((product, index) => (
               <ProductMobileCard
-                key={index}
+                key={product.id}
                 product={product}
                 index={index}
                 onView={onView}
@@ -375,7 +309,7 @@ export function ProductTable({
               </tr>
             </thead>
             <tbody>
-              {paginatedProducts.length === 0 ? (
+              {products.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="p-8 text-center">
                     <div className="py-12">
@@ -388,9 +322,9 @@ export function ProductTable({
                   </td>
                 </tr>
               ) : (
-                paginatedProducts.map((product, index) => (
+                products.map((product, index) => (
                   <ProductRow
-                    key={index}
+                    key={product.id}
                     product={product}
                     index={index}
                     onView={onView}
@@ -403,14 +337,15 @@ export function ProductTable({
           </table>
         </div>
 
-        {products.length > 0 && (
+        {totalItems > 0 && (
           <Pagination
-            currentPage={currentPage}
-            totalPages={totalPages}
-            startIndex={startIndex}
-            endIndex={endIndex}
-            totalItems={products.length}
-            onPageChange={handlePageChange}
+            page={page}
+            pageSize={pageSize}
+            totalItems={totalItems}
+            onPageChange={onPageChange}
+            onPageSizeChange={onPageSizeChange}
+            itemLabel="produk"
+            isFetching={isFetching}
           />
         )}
       </Card>

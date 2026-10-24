@@ -7,15 +7,14 @@ import { Button } from "@/components/ui/button";
 import {
   Plus,
   Package,
-  Loader2,
   Download,
   Folder,
   Barcode,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  useInfiniteProducts,
+  useProductsPage,
   useDeleteProduct,
   useExportProducts,
 } from "@/hooks/useProducts";
@@ -30,6 +29,8 @@ import { LoadingState } from "@/components/shared/LoadingState";
 import { ErrorState } from "@/components/shared/ErrorState";
 import { usePermissions } from "@/hooks/usePermissions";
 import { CATEGORY_MANAGE_PERMISSIONS } from "@/lib/permissions";
+import { getTotalPages } from "@/lib/pagination";
+import { usePageSize } from "@/hooks/usePageSize";
 
 export default function ProductPage() {
   const router = useRouter();
@@ -44,15 +45,36 @@ export default function ProductPage() {
   const { data: categories = [], isLoading: isLoadingCategories } =
     useCategories(undefined, { enabled: canReadCategories });
 
-  const {
-    data,
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage,
-    isLoading,
-    isError,
-    refetch,
-  } = useInfiniteProducts(filters);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = usePageSize("products");
+
+  const queryParams = useMemo(
+    () => ({ ...filters, page, limit: pageSize }),
+    [filters, page, pageSize]
+  );
+  const { data, isLoading, isError, isFetching, isPlaceholderData, refetch } =
+    useProductsPage(queryParams);
+  const totalItems = data?.meta.totalItems ?? 0;
+
+  // Filter / jumlah per halaman berubah → kembali ke halaman 1.
+  const handleFiltersChange = useCallback((next: ProductQueryParams) => {
+    setFilters(next);
+    setPage(1);
+  }, []);
+  const handlePageSizeChange = useCallback(
+    (size: number) => {
+      setPageSize(size);
+      setPage(1);
+    },
+    [setPageSize]
+  );
+
+  // Data berkurang (mis. setelah hapus) → clamp ke halaman terakhir yang ada.
+  useEffect(() => {
+    if (!data || isPlaceholderData) return;
+    const lastPage = getTotalPages(data.meta.totalItems, pageSize);
+    if (page > lastPage) setPage(lastPage);
+  }, [data, isPlaceholderData, page, pageSize]);
 
   const deleteMutation = useDeleteProduct();
   const { toast } = useToast();
@@ -84,11 +106,10 @@ export default function ProductPage() {
     });
   };
 
-  const products: Product[] = useMemo(() => {
-    if (!data) return [];
-    const allItems = data.pages.flatMap((page) => page);
-    return mapApiProductsToProducts(allItems);
-  }, [data]);
+  const products: Product[] = useMemo(
+    () => mapApiProductsToProducts(data?.items),
+    [data]
+  );
 
   const handleEdit = (product: Product) => {
     router.push(`/products/${product.id}`);
@@ -185,39 +206,25 @@ export default function ProductPage() {
 
       <ProductFilters
         filters={filters}
-        onFiltersChange={setFilters}
+        onFiltersChange={handleFiltersChange}
         categories={categories}
         isLoadingOptions={isLoadingCategories}
       />
 
-      <ProductStats products={products} />
+      <ProductStats products={products} totalProducts={totalItems} />
 
       <ProductTable
         products={products}
         onEdit={handleEdit}
         onDelete={handleDelete}
         onView={handleView}
+        page={page}
+        pageSize={pageSize}
+        totalItems={totalItems}
+        onPageChange={setPage}
+        onPageSizeChange={handlePageSizeChange}
+        isFetching={isFetching}
       />
-
-      {hasNextPage && (
-        <div className="flex justify-center pt-4 pb-8">
-          <Button
-            variant="outline"
-            onClick={() => fetchNextPage()}
-            disabled={isFetchingNextPage}
-            className="min-w-50"
-          >
-            {isFetchingNextPage ? (
-              <>
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                Memuat lebih banyak...
-              </>
-            ) : (
-              "Muat Lebih Banyak"
-            )}
-          </Button>
-        </div>
-      )}
 
       <ProductExportDialog
         isOpen={isExportDialogOpen}

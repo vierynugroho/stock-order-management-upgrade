@@ -177,6 +177,39 @@ export async function fetchProducts(params?: ProductQueryParams): Promise<ApiPro
     return res.data?.responseObject?.data || [];
 }
 
+export interface ProductPage {
+    items: ApiProductListItem[];
+    meta: { currentPage: number; totalPages: number; totalItems: number };
+}
+
+// Satu halaman produk dari server (page/limit + filter). Backend mengembalikan satu baris per varian
+// (masing-masing membawa daftar varian lengkap), jadi baris digabung per produk agar satu produk
+// tampil sekali dan jumlah baris sesuai `limit` (meta dihitung per produk).
+export async function fetchProductsPage(params: ProductQueryParams & { page: number; limit: number }): Promise<ProductPage> {
+    const queryParams: Record<string, unknown> = { search: "", order: "desc" };
+    for (const [key, value] of Object.entries(params)) {
+        if (value !== undefined && value !== null && value !== "") queryParams[key] = value;
+    }
+
+    const res = await api.get<ApiResponse<ApiProductListResponse>>("/products", { params: queryParams });
+    const ro = res.data?.responseObject;
+    const seen = new Set<string>();
+    const items = (ro?.data || []).filter((item) => {
+        const id = item.product?.id;
+        if (!id || seen.has(id)) return false;
+        seen.add(id);
+        return true;
+    });
+    return {
+        items,
+        meta: {
+            currentPage: ro?.meta?.currentPage ?? params.page,
+            totalPages: ro?.meta?.totalPages ?? 1,
+            totalItems: ro?.meta?.totalItems ?? items.length,
+        },
+    };
+}
+
 //Get a single product by ID (basic info)
 export async function getProduct(id: string): Promise<ApiProduct | null> {
     const res = await api.get<ApiResponse<ApiProduct>>(`/products/${id}`);

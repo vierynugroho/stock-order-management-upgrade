@@ -5,11 +5,13 @@ import { AlertTriangle, Layers, Package, TrendingUp } from "lucide-react";
 
 interface ProductStatsProps {
   products: Product[];
+  /** Total produk dari server (meta.totalItems); default jumlah `products`. */
+  totalProducts?: number;
 }
 
-export const ProductStats = memo(function ProductStats({ products }: ProductStatsProps) {
+export const ProductStats = memo(function ProductStats({ products, totalProducts: totalFromServer }: ProductStatsProps) {
   const stats = useMemo(() => {
-    const totalProducts = products.length;
+    const totalProducts = totalFromServer ?? products.length;
     const totalVariants = products.reduce((sum, p) => sum + (p.variants?.length || 0), 0);
     const lowStock = products.filter((p) => p.stock > 0 && p.stock < 10).length;
     const bestSellers = products.filter((p) => p.stock > 50).length;
@@ -44,7 +46,7 @@ export const ProductStats = memo(function ProductStats({ products }: ProductStat
         trend: "+15%",
       },
     ];
-  }, [products]);
+  }, [products, totalFromServer]);
 
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

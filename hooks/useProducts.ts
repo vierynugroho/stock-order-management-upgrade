@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient, useInfiniteQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import * as productService from "@/lib/services/product.service";
 import type { ProductQueryParams, ProductFullCreatePayload, ExportFilterParams } from "@/types/api";
 
@@ -102,14 +102,12 @@ export function useExportProducts() {
     });
 }
 
-export function useInfiniteProducts(params?: ProductQueryParams) {
-    return useInfiniteQuery({
-        queryKey: [...productKeys.lists(), "infinite", params],
-        queryFn: ({ pageParam = 1 }) => productService.fetchProducts({ ...params, page: pageParam }),
-        initialPageParam: 1,
-        getNextPageParam: (lastPage, allPages) => {
-
-            return lastPage.length === 0 ? undefined : allPages.length + 1;
-        },
+// Satu halaman daftar produk (pagination server). Key memuat page/limit/filter; data halaman
+// sebelumnya tetap tampil selama halaman baru dimuat agar tabel tidak berkedip.
+export function useProductsPage(params: ProductQueryParams & { page: number; limit: number }) {
+    return useQuery({
+        queryKey: [...productKeys.lists(), "page", params] as const,
+        queryFn: () => productService.fetchProductsPage(params),
+        placeholderData: keepPreviousData,
     });
 }

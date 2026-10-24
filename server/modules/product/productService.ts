@@ -291,8 +291,10 @@ class ProductService {
       ]);
 
       // biome-ignore lint/suspicious/noExplicitAny: <explanation>
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const newProduct = products.flatMap((prod: any) =>
         // biome-ignore lint/suspicious/noExplicitAny: <explanation>
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         prod.productVariants.map((variant: any) => {
           const { productVariants, ...restProduct } = prod;
           return {

@@ -32,6 +32,33 @@ export async function fetchCustomers(params?: CustomerQueryParams): Promise<ApiC
     return [];
 }
 
+export interface CustomerPage {
+    items: ApiCustomer[];
+    meta: { currentPage: number; totalPages: number; totalItems: number };
+}
+
+// Satu halaman customer dari server (page/limit + search/category); meta dari backend.
+export async function fetchCustomersPage(params: CustomerQueryParams & { page: number; limit: number }): Promise<CustomerPage> {
+    const queryParams: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(params)) {
+        if (value !== undefined && value !== null && value !== "") queryParams[key] = value;
+    }
+
+    const res = await api.get<ApiResponse<{ data: ApiCustomer[]; meta?: Partial<CustomerPage["meta"]> }>>("/customers", {
+        params: queryParams,
+    });
+    const ro = res.data?.responseObject;
+    const items = Array.isArray(ro?.data) ? ro.data : [];
+    return {
+        items,
+        meta: {
+            currentPage: ro?.meta?.currentPage ?? params.page,
+            totalPages: ro?.meta?.totalPages ?? 1,
+            totalItems: ro?.meta?.totalItems ?? items.length,
+        },
+    };
+}
+
 export async function getCustomer(id: string): Promise<ApiCustomer | null> {
     const res = await api.get<ApiResponse<ApiCustomer>>(`/customers/${id}`);
     return res.data?.responseObject || null;

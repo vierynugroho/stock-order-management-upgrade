@@ -1,21 +1,22 @@
-import { Customer } from "@/types";
+import type { CustomerCategoryCounts } from "@/hooks/useCustomers";
 import { Briefcase, Crown, UserCheck, Users } from "lucide-react";
 import { memo, useMemo } from "react";
 import { StatCard } from "../ui";
 import { LoadingState } from "../shared/LoadingState";
 
 interface CustomerStatsProps {
-  customers: Customer[];
+  /** Jumlah per kategori untuk seluruh data brand (bukan hanya halaman yang tampil). */
+  counts: CustomerCategoryCounts;
   isLoading?: boolean;
 }
 
-export const CustomerStats = memo(function CustomerStats({ customers, isLoading }: CustomerStatsProps) {
+export const CustomerStats = memo(function CustomerStats({ counts, isLoading }: CustomerStatsProps) {
   const stats = useMemo(() => {
-    const totalCustomers = customers.length;
-    const resellers = customers.filter((c) => c.category === "reseller").length;
-    const agents = customers.filter((c) => c.category === "agen").length;
-    const members = customers.filter((c) => c.category === "member").length;
-    const dropshippers = customers.filter((c) => c.category === "dropshipper").length;
+    const totalCustomers = counts.ALL;
+    const resellers = counts.RESELLER;
+    const agents = counts.AGENT;
+    const members = counts.MEMBER;
+    const dropshippers = counts.DROPSHIPPER;
 
     // Calculate percentages
     const resellerPercentage = totalCustomers > 0 ? Math.round((resellers / totalCustomers) * 100) : 0;
@@ -56,7 +57,7 @@ export const CustomerStats = memo(function CustomerStats({ customers, isLoading 
         description: "dari total customer",
       },
     ];
-  }, [customers]);
+  }, [counts]);
 
   if (isLoading) {
     return (

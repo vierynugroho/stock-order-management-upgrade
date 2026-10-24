@@ -1,5 +1,5 @@
 // hooks/useCustomers.ts
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueries, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query";
 import * as customerService from "@/lib/services/customer.service";
 import type { CustomerQueryParams, ExportFilterParams } from "@/types/api";
 
@@ -17,6 +17,37 @@ export function useCustomers(params?: CustomerQueryParams, options?: { enabled?:
         queryFn: () => customerService.fetchCustomers(params),
         enabled: options?.enabled ?? true,
     });
+}
+
+// Satu halaman daftar customer (pagination server), lihat useProductsPage.
+export function useCustomersPage(params: CustomerQueryParams & { page: number; limit: number }) {
+    return useQuery({
+        queryKey: [...customerKeys.lists(), "page", params] as const,
+        queryFn: () => customerService.fetchCustomersPage(params),
+        placeholderData: keepPreviousData,
+    });
+}
+
+const CATEGORY_COUNT_KEYS = ["ALL", "RESELLER", "AGENT", "MEMBER", "DROPSHIPPER"] as const;
+export type CustomerCategoryCounts = Record<(typeof CATEGORY_COUNT_KEYS)[number], number>;
+
+// Jumlah customer per kategori untuk kartu statistik: dibaca dari meta.totalItems (limit minimum),
+// sehingga mencerminkan seluruh data brand, bukan hanya halaman yang tampil.
+export function useCustomerCategoryCounts() {
+    const results = useQueries({
+        queries: CATEGORY_COUNT_KEYS.map((category) => {
+            const params = { page: 1, limit: 5, ...(category === "ALL" ? {} : { category }) };
+            return {
+                queryKey: [...customerKeys.lists(), "count", params] as const,
+                queryFn: () => customerService.fetchCustomersPage(params),
+                select: (page: customerService.CustomerPage) => page.meta.totalItems,
+            };
+        }),
+    });
+    const counts = Object.fromEntries(
+        CATEGORY_COUNT_KEYS.map((key, i) => [key, results[i].data ?? 0]),
+    ) as CustomerCategoryCounts;
+    return { counts, isLoading: results.some((r) => r.isLoading) };
 }
 
 export function useCustomer(id: string) {

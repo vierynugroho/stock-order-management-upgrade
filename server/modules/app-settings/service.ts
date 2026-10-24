@@ -23,7 +23,14 @@ export async function readAppSettings(): Promise<AppSettingsView> {
 	return row ?? { ...DEFAULT_APP_SETTINGS, updatedAt: new Date(0) };
 }
 
-const toBranding = ({ updatedAt: _updatedAt, ...branding }: AppSettingsView): Branding => branding;
+const toBranding = (s: AppSettingsView): Branding => ({
+	appName: s.appName,
+	logo: s.logo,
+	primaryLight: s.primaryLight,
+	secondaryLight: s.secondaryLight,
+	primaryDark: s.primaryDark,
+	secondaryDark: s.secondaryDark,
+});
 
 /**
  * Branding efektif: tanpa brand (mode global) = app_settings; dengan brand = logo & warna brand bila diisi, per field

@@ -16,6 +16,24 @@ import type {
 export type { ProductCreatePayload } from "@/types/api";
 
 
+/**
+ * Gambar varian ke-`index` (kontrak server/modules/product/productImages.ts): File baru → field file
+ * `variantImages[<index>]`; null (dihapus di form) → `productVariants[<index>].imageUrl = ""` (dikosongkan); URL lama
+ * (string) / undefined → tidak dikirim (tidak berubah).
+ */
+function appendVariantImage(formData: FormData, index: number, imageUrl: File | string | null | undefined) {
+    if (imageUrl instanceof File) {
+        formData.append(`variantImages[${index}]`, imageUrl);
+    } else if (imageUrl === null) {
+        formData.append(`productVariants[${index}].imageUrl`, "");
+    }
+}
+
+/** Varian yang dihapus dari form (mode edit): `deletedVariantIds[<i>]`. */
+function appendDeletedVariants(formData: FormData, ids: string[] | undefined) {
+    (ids ?? []).forEach((id, i) => formData.append(`deletedVariantIds[${i}]`, id));
+}
+
 // Convert ProductCreatePayload to FormData for multipart/form-data upload, This follows the exact structure expected by the API
 function convertProductToFormData(data: ProductCreatePayload): FormData {
     const formData = new FormData();
@@ -53,6 +71,8 @@ function convertProductToFormData(data: ProductCreatePayload): FormData {
             formData.append(`productVariants[${index}].barcode`, variant.barcode);
         }
 
+        appendVariantImage(formData, index, variant.imageUrl);
+
         // Product prices for each variant
         if (variant.productPrices) {
             Object.entries(variant.productPrices).forEach(([key, value]) => {
@@ -75,6 +95,7 @@ function convertProductToFormData(data: ProductCreatePayload): FormData {
             });
         } 
     });
+    appendDeletedVariants(formData, data.deletedVariantIds);
 
     return formData;
 }
@@ -112,15 +133,7 @@ function convertToFormData(data: ProductFullCreatePayload): FormData {
         formData.append(`productVariants[${index}].color`, variant.color ?? "");
         formData.append(`productVariants[${index}].barcode`, variant.barcode ?? "");
 
-        // Handle image: File or string URL
-        // Corrected key to match API: productVariants[0].imageUrl
-        if (variant.imageUrl instanceof File) {
-            formData.append(`productVariants[${index}].images`, variant.imageUrl);
-        }
-        // If existing URL string, append for that variant
-        if (typeof variant.imageUrl === 'string' && variant.imageUrl) {
-            formData.append(`productVariants[${index}].images`, variant.imageUrl);
-        }
+        appendVariantImage(formData, index, variant.imageUrl);
 
         // Product prices
         if (variant.productPrices) {
@@ -144,6 +157,7 @@ function convertToFormData(data: ProductFullCreatePayload): FormData {
             });
         }
     });
+    appendDeletedVariants(formData, data.deletedVariantIds);
 
     return formData;
 }

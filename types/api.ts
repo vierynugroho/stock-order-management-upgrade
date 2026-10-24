@@ -494,6 +494,7 @@ export interface ProductFullCreatePayload {
     };
     productDiscount: ProductDiscountPayload;
     productVariants: ProductVariantPayload[];
+    deletedVariantIds?: string[];
 }
 
 // Expense types matching actual API structure
@@ -797,6 +798,8 @@ export interface ProductCreatePayload {
         };
         productWholesalers?: ProductWholesalerPayload[];
     }[];
+    // Mode edit: id varian yang dihapus dari form (dihapus server beserta gambarnya).
+    deletedVariantIds?: string[];
 }
 
 // ============================================================

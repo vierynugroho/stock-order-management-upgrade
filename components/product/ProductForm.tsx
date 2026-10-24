@@ -189,7 +189,7 @@ export function ProductForm({
         size: v.size || "",
         color: v.color || "",
         barcode: v.barcode || "",
-        images: v.imageUrl,
+        imageUrl: v.imageUrl,
         productPrices: {
           id: v.productPrices.id,
           productVariantId: v.productPrices.productVariantId,
@@ -203,6 +203,12 @@ export function ProductForm({
         },
         productWholesalers: [], // Empty array as per requirement
       })),
+      // Varian tersimpan yang dihapus dari form: dihapus server beserta gambarnya.
+      deletedVariantIds: isEditMode
+        ? (initialData?.productVariants ?? [])
+            .map((v) => v.id)
+            .filter((id): id is string => Boolean(id) && !data.productVariants.some((v) => v.id === id))
+        : undefined,
     };
   };
 

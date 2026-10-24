@@ -2,7 +2,6 @@
 
 import { Plus, Trash2, Upload } from "lucide-react";
 import { Button } from "../ui";
-import Image from "next/image";
 import { memo, useCallback, useRef } from "react";
 
 interface ImageUploadProps {
@@ -38,13 +37,9 @@ const ImageUpload = memo(function ImageUpload({
           className="relative aspect-square w-20 cursor-pointer overflow-hidden rounded-xl border-2 border-dashed border-border bg-muted/30 transition-all hover:border-primary hover:bg-muted/50"
         >
           {imagePreview ? (
-            <Image
-              src={imagePreview}
-              alt="Preview Produk"
-              fill
-              className="object-cover"
-              unoptimized
-            />
+            // URL storage (local /uploads atau S3/R2) / blob preview: <img> biasa, next/image butuh domain terdaftar.
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={imagePreview} alt="Preview Produk" className="h-full w-full object-cover" />
           ) : (
             <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-muted-foreground">
               <Upload className="h-5 w-5" />
@@ -55,7 +50,7 @@ const ImageUpload = memo(function ImageUpload({
         <input
           ref={imageRef}
           type="file"
-          accept="image/*"
+          accept="image/png,image/jpeg,image/webp"
           className="hidden"
           onChange={handleChange}
         />

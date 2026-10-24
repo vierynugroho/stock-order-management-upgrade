@@ -11,6 +11,8 @@ import {
   FOREGROUND_DARK,
   FOREGROUND_LIGHT,
   DEFAULT_GRADIENT_END,
+  DEFAULT_ACCENT,
+  accentTint,
   hexToHslTriplet,
   primaryGradientEnd,
   isHexColor,
@@ -94,6 +96,8 @@ describe("brandingThemeVars & brandingCss", () => {
       "--primary-foreground": FOREGROUND_LIGHT,
       "--ring": "238 83% 66%",
       "--primary-gradient-end": "263 84% 58%",
+      "--accent": "263 70% 96%",
+      "--accent-foreground": "263 84% 54%",
       "--secondary": "220 14% 96%",
       "--secondary-foreground": FOREGROUND_DARK,
     });
@@ -135,12 +139,40 @@ describe("brandingThemeVars & brandingCss", () => {
     const css = brandingCss(DEFAULT_BRANDING);
     assert.equal(
       css,
-      "html:root{--primary:238 83% 66%;--primary-foreground:0 0% 100%;--ring:238 83% 66%;--primary-gradient-end:263 84% 58%;--secondary:220 14% 96%;--secondary-foreground:224 71% 4%;}" +
-        "html.dark{--primary:238 83% 70%;--primary-foreground:0 0% 100%;--ring:238 83% 70%;--primary-gradient-end:263 84% 65%;--secondary:224 46% 11%;--secondary-foreground:213 31% 91%;}"
+      "html:root{--primary:238 83% 66%;--primary-foreground:0 0% 100%;--ring:238 83% 66%;--primary-gradient-end:263 84% 58%;--accent:263 70% 96%;--accent-foreground:263 84% 54%;--secondary:220 14% 96%;--secondary-foreground:224 71% 4%;}" +
+        "html.dark{--primary:238 83% 70%;--primary-foreground:0 0% 100%;--ring:238 83% 70%;--primary-gradient-end:263 84% 65%;--accent:263 70% 14%;--accent-foreground:263 84% 70%;--secondary:224 46% 11%;--secondary-foreground:213 31% 91%;}"
     );
     // Nilai tidak valid tidak bisa menyisipkan CSS.
     const evil = brandingCss(brand({ primaryLight: "#000000}body{display:none", secondaryLight: "x", primaryDark: "y", secondaryDark: "z" }));
     assert.equal(evil, "");
+  });
+});
+
+describe("accentTint (hover/active/selected)", () => {
+  it("palet default = --accent / --accent-foreground globals.css", () => {
+    assert.deepEqual(DEFAULT_ACCENT, {
+      light: { accent: "263 70% 96%", foreground: "263 84% 54%" },
+      dark: { accent: "263 70% 14%", foreground: "263 84% 70%" },
+    });
+    assert.deepEqual(accentTint("#6065F0", "light"), DEFAULT_ACCENT.light);
+    assert.deepEqual(accentTint("#7377f2", "dark"), DEFAULT_ACCENT.dark);
+  });
+
+  it("brand: tint terang (light) / gelap (dark) dari hue primary, saturasi dibatasi", () => {
+    // #E70D4F ≈ 342 89% 48%
+    assert.deepEqual(accentTint("#E70D4F", "light"), { accent: "342 70% 96%", foreground: "342 89% 42%" });
+    // #F8AADC ≈ 322 85% 82%
+    assert.deepEqual(accentTint("#F8AADC", "dark"), { accent: "322 70% 14%", foreground: "322 85% 70%" });
+    // Abu-abu (saturasi rendah) tetap abu-abu.
+    assert.deepEqual(accentTint("#808080", "light"), { accent: "0 0% 96%", foreground: "0 0% 42%" });
+    assert.equal(accentTint("bad", "light"), null);
+  });
+
+  it("brandingThemeVars memakai tint brand; tanpa primary valid tidak menyetel accent", () => {
+    const vars = brandingThemeVars("#E70D4F", "#F3F4F6", "light");
+    assert.equal(vars["--accent"], "342 70% 96%");
+    assert.equal(vars["--accent-foreground"], "342 89% 42%");
+    assert.equal(brandingThemeVars("bad", "#000000", "dark")["--accent"], undefined);
   });
 });
 

@@ -257,7 +257,9 @@ const GradientCard = React.forwardRef<HTMLDivElement, GradientCardProps>(
     <div
       ref={ref}
       className={cn(
-        "rounded-xl p-6 text-white shadow-lg",
+        "rounded-xl p-6 shadow-lg",
+        // Gradient primary mengikuti brand: teks = foreground hasil kontras; gradient semantik lain tetap putih.
+        gradient === "primary" ? "text-primary-foreground" : "text-white",
         gradientStyles[gradient],
         className
       )}

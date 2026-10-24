@@ -130,7 +130,7 @@ const UserProfileForm = ({
         <CardHeader>
           <div className="flex items-center gap-3">
             <div className="h-10 w-10 rounded-xl gradient-primary flex items-center justify-center">
-              <User className="h-5 w-5 text-white" />
+              <User className="h-5 w-5 text-primary-foreground" />
             </div>
             <div>
               <CardTitle className="text-lg">Informasi Pribadi</CardTitle>
@@ -150,7 +150,7 @@ const UserProfileForm = ({
             {initialData?.role && (
               <div className="flex items-center gap-2 p-3 rounded-xl bg-muted/50 border border-border/50">
                 <span className="text-sm text-muted-foreground">Role:</span>
-                <span className="px-2.5 py-1 text-xs font-medium rounded-full gradient-primary text-white">
+                <span className="px-2.5 py-1 text-xs font-medium rounded-full gradient-primary text-primary-foreground">
                   {initialData.role}
                 </span>
                 {initialData.brandName && (
@@ -272,7 +272,7 @@ const UserProfileForm = ({
             <div className="flex justify-end pt-4">
               <Button
                 type="submit"
-                className="gradient-primary text-white px-8"
+                className="gradient-primary text-primary-foreground px-8"
                 disabled={updateProfileMutation.isPending || !isDirty}
               >
                 {updateProfileMutation.isPending && (

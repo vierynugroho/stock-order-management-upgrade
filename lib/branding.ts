@@ -123,6 +123,28 @@ export function primaryGradientEnd(primary: string, secondary: string, mode: The
   return shiftHue(p, 25);
 }
 
+/** --accent / --accent-foreground bawaan globals.css (hover, item aktif, menu terpilih). */
+export const DEFAULT_ACCENT: Readonly<Record<ThemeMode, { accent: string; foreground: string }>> = {
+  light: { accent: "263 70% 96%", foreground: "263 84% 54%" },
+  dark: { accent: "263 70% 14%", foreground: "263 84% 70%" },
+};
+
+/**
+ * Tint accent dari primary brand: hue primary, saturasi latar maks. 70%; light = latar sangat terang (L 96%) + teks
+ * L 42%, dark = latar gelap (L 14%) + teks L 70%. Primary bawaan → nilai globals.css persis. null bila tidak valid.
+ */
+export function accentTint(primary: string, mode: ThemeMode): { accent: string; foreground: string } | null {
+  const p = hexToHslTriplet(primary);
+  if (!p) return null;
+  if (primary.toUpperCase() === DEFAULT_COLORS[mode].primary) return DEFAULT_ACCENT[mode];
+  const [h, sPct] = p.split(" ");
+  const sat = Number(sPct.replace("%", ""));
+  const bgSat = Math.min(sat, 70);
+  return mode === "light"
+    ? { accent: `${h} ${bgSat}% 96%`, foreground: `${h} ${sat}% 42%` }
+    : { accent: `${h} ${bgSat}% 14%`, foreground: `${h} ${sat}% 70%` };
+}
+
 /** Variabel tema untuk satu mode (light / dark). Warna tidak valid dilewati (nilai globals.css tetap berlaku). */
 export function brandingThemeVars(primary: string, secondary: string, mode: ThemeMode): Record<string, string> {
   const vars: Record<string, string> = {};
@@ -132,6 +154,11 @@ export function brandingThemeVars(primary: string, secondary: string, mode: Them
     vars["--primary-foreground"] = contrastForeground(primary);
     vars["--ring"] = p;
     vars["--primary-gradient-end"] = primaryGradientEnd(primary, secondary, mode) ?? p;
+    const tint = accentTint(primary, mode);
+    if (tint) {
+      vars["--accent"] = tint.accent;
+      vars["--accent-foreground"] = tint.foreground;
+    }
   }
   const s = hexToHslTriplet(secondary);
   if (s) {

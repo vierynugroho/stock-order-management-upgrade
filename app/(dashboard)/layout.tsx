@@ -7,13 +7,15 @@ import { useRouter } from "next/navigation";
 import { isAuthenticated } from "@/lib/auth";
 import { LoadingState } from "@/components/shared/LoadingState";
 import { RouteGuard } from "@/components/layout/RouteGuard";
+import { useBranding } from "@/hooks/useBranding";
 
 const Footer = memo(function Footer() {
+  const { appName } = useBranding();
   return (
     <footer className="border-t py-4 px-6 mt-auto">
       <div className="flex flex-col sm:flex-row justify-between items-center gap-2 text-xs text-muted-foreground">
         <p>
-          &copy; {new Date().getFullYear()} AlbanaGrosir. All rights reserved.
+          &copy; {new Date().getFullYear()} {appName}. All rights reserved.
         </p>
         <p>Version 1.0.0</p>
       </div>

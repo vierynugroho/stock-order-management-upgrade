@@ -3,6 +3,7 @@ import { Inter } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import { QueryProvider } from "@/components/providers/QueryProvider";
+import { BrandThemeProvider } from "@/components/providers/BrandThemeProvider";
 import { Toaster } from "@/components/ui/toaster";
 
 const inter = Inter({
@@ -13,11 +14,7 @@ const inter = Inter({
 export const metadata: Metadata = {
   title: "Stock Management System",
   description: "Sistem pengelolaan stock barang",
-  icons: {
-    icon: "/logo/logo-icon.svg",
-    shortcut: "/logo/logo-icon.svg",
-    apple: "/logo/logo-icon.svg",
-  },
+  // Favicon netral: app/icon.svg (konvensi file Next).
 };
 
 export default function RootLayout({
@@ -35,7 +32,7 @@ export default function RootLayout({
           disableTransitionOnChange
         >
           <QueryProvider>
-            {children}
+            <BrandThemeProvider>{children}</BrandThemeProvider>
           </QueryProvider>
           <Toaster />
         </ThemeProvider>

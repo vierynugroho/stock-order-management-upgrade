@@ -17,3 +17,4 @@ export * from "./region.service";
 export * from "./role.service";
 export * from "./member.service";
 export * from "./platform.service";
+export * from "./app-settings.service";

@@ -196,6 +196,7 @@ describe("isolasi lintas brand", () => {
       "members/[userId]/route.ts": { PUT: "user.invite", DELETE: "user.invite" },
       "platform/brands/route.ts": { GET: "platform", POST: "platform" },
       "platform/brands/[id]/members/route.ts": { POST: "platform" },
+      "platform/brands/[id]/roles/route.ts": { GET: "platform" },
     };
     for (const x of ["expenses", "orders", "payments-transactions", "products-sold", "products", "transactions"]) {
       expected[`reports/${x}/route.ts`] = { GET: `report.${x}.view` };

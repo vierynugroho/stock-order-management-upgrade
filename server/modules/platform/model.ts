@@ -22,6 +22,7 @@ const AddBrandAdminBodySchema = AddMemberBodySchema.omit({ roleId: true });
 
 export const CreateBrandRequestSchema = z.object({ body: CreateBrandBodySchema });
 export const AddBrandAdminRequestSchema = z.object({ params: BrandParamsSchema, body: AddBrandAdminBodySchema });
+export const BrandRolesRequestSchema = z.object({ params: BrandParamsSchema });
 
 export type CreateBrandInput = z.infer<typeof CreateBrandBodySchema>;
 
@@ -30,3 +31,18 @@ export const parseCreateBrandInput = (body: unknown): CreateBrandInput => Create
 export const parseAddBrandAdminInput = (body: unknown): NewMemberFields => AddBrandAdminBodySchema.parse(body);
 
 export type PlatformBrandView = { id: string; name: string; slug: string; isActive: boolean; memberCount: number };
+
+export type PlatformBrandRoleView = {
+	id: string;
+	name: string;
+	isDefault: boolean;
+	isBrandAdmin: boolean;
+	permissionCount: number;
+	memberCount: number;
+	members: { userId: string; fullname: string | null; email: string | null }[];
+};
+
+export type PlatformBrandRolesView = {
+	brand: { id: string; name: string; slug: string };
+	roles: PlatformBrandRoleView[];
+};

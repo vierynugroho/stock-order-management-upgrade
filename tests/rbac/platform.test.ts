@@ -6,7 +6,9 @@ import { after, before, describe, it } from "node:test";
 import * as categoriesRoute from "../../app/api/categories/route";
 import * as brandsRoute from "../../app/api/platform/brands/route";
 import * as brandMembersRoute from "../../app/api/platform/brands/[id]/members/route";
+import * as brandRolesRoute from "../../app/api/platform/brands/[id]/roles/route";
 import { basePrisma } from "../../server/config/prisma";
+import { PERMISSIONS } from "../../server/rbac/catalog";
 import { migrateTestDb, withClient } from "../helpers/db";
 import { call, loginAs } from "../helpers/http";
 
@@ -22,6 +24,8 @@ const createBrand = (token: string, json: unknown) =>
   call(brandsRoute.POST, { url: "/api/platform/brands", method: "POST", token, json });
 const addBrandAdmin = (id: string, token: string, json: unknown) =>
   call(brandMembersRoute.POST, { url: `/api/platform/brands/${id}/members`, method: "POST", token, params: { id }, json });
+const brandRoles = (id: string, token?: string) =>
+  call(brandRolesRoute.GET, { url: `/api/platform/brands/${id}/roles`, token, params: { id } });
 
 describe("API platform brand", () => {
   before(async () => {
@@ -45,7 +49,11 @@ describe("API platform brand", () => {
     const owner = await addBrandAdmin("00000000-0000-4000-8000-000000000000", adminToken, { email: "a@b.co" });
     assert.equal(owner.status, 403);
     assert.equal(owner.body.message, FORBIDDEN);
+    const roles = await brandRoles("00000000-0000-4000-8000-000000000000", adminToken);
+    assert.equal(roles.status, 403);
+    assert.equal(roles.body.message, FORBIDDEN);
     assert.equal((await call(brandsRoute.GET, { url: "/api/platform/brands" })).status, 401);
+    assert.equal((await brandRoles("00000000-0000-4000-8000-000000000000")).status, 401);
   });
 
   it("superadmin membuat brand-c → 201 dengan role bawaan Brand Admin/Brand User saja", async () => {
@@ -139,6 +147,60 @@ describe("API platform brand", () => {
     assert.equal(res.status, 201, JSON.stringify(res.body));
     assert.equal(res.body.responseObject.role.name, "Brand Admin");
     assert.equal(await basePrisma().userBrandRole.count({ where: { brandId: id } }), 1);
+  });
+
+  it("GET role per brand: 404/400, urutan Brand Admin → bawaan lain → kustom (alfabet), anggota tanpa field sensitif", async () => {
+    const miss = await brandRoles("00000000-0000-4000-8000-000000000000", superToken);
+    assert.equal(miss.status, 404);
+    assert.equal(miss.body.message, "Data tidak ditemukan");
+    assert.equal((await brandRoles("bukan-uuid", superToken)).status, 400);
+
+    // Role kustom di brand-c (dibuat urutan terbalik agar urutan alfabet benar-benar diuji) + satu anggota.
+    const db = basePrisma();
+    const productRead = await db.permission.findUniqueOrThrow({ where: { code: "product.read" } });
+    const orderRead = await db.permission.findUniqueOrThrow({ where: { code: "order.read" } });
+    const zeta = await db.role.create({
+      data: { brandId: brandCId, name: "Zeta", rolePermissions: { create: [{ permissionId: productRead.id }, { permissionId: orderRead.id }] } },
+    });
+    await db.role.create({ data: { brandId: brandCId, name: "beta" } });
+    await db.role.create({ data: { brandId: brandCId, name: "Alfa" } });
+    const kasir = await db.user.create({ data: { email: "kasir-c@test.local", fullname: "Kasir C", password: "hash-rahasia" } });
+    await db.userBrandRole.create({ data: { userId: kasir.id, brandId: brandCId, roleId: zeta.id } });
+
+    const res = await brandRoles(brandCId, superToken);
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    const body = res.body.responseObject;
+    assert.deepEqual(body.brand, { id: brandCId, name: "Brand C", slug: "brand-c" });
+    type Row = {
+      id: string; name: string; isDefault: boolean; isBrandAdmin: boolean; permissionCount: number; memberCount: number;
+      members: { userId: string; fullname: string | null; email: string | null }[];
+    };
+    const roles = body.roles as Row[];
+    assert.deepEqual(roles.map((r) => r.name), ["Brand Admin", "Brand User", "Alfa", "beta", "Zeta"]);
+    assert.deepEqual(roles.map((r) => r.isDefault), [true, true, false, false, false]);
+    assert.deepEqual(roles.map((r) => r.isBrandAdmin), [true, false, false, false, false]);
+
+    const [admin, user, alfa, , z] = roles;
+    assert.equal(admin.permissionCount, PERMISSIONS.length);
+    assert.ok(user.permissionCount > 0 && user.permissionCount < PERMISSIONS.length);
+    assert.equal(alfa.permissionCount, 0);
+    assert.equal(alfa.memberCount, 0);
+    assert.deepEqual(alfa.members, []);
+    assert.equal(z.permissionCount, 2);
+    assert.equal(z.memberCount, 1);
+    assert.deepEqual(z.members, [{ userId: kasir.id, fullname: "Kasir C", email: "kasir-c@test.local" }]);
+
+    const adminRows = await db.userBrandRole.count({ where: { brandId: brandCId, role: { name: "Brand Admin" } } });
+    assert.ok(adminRows >= 2);
+    assert.equal(admin.memberCount, adminRows);
+    assert.equal(admin.members.length, adminRows);
+    assert.ok(admin.members.some((m) => m.email === "owner-c@test.local"));
+    for (const r of roles) {
+      assert.deepEqual(Object.keys(r).sort(), ["id", "isBrandAdmin", "isDefault", "memberCount", "members", "name", "permissionCount"]);
+      for (const m of r.members) assert.deepEqual(Object.keys(m).sort(), ["email", "fullname", "userId"]);
+    }
+    assert.ok(!/password/i.test(JSON.stringify(res.body)));
+    assert.ok(!JSON.stringify(res.body).includes("hash-rahasia"));
   });
 
   it("P2002 selain slug saat membuat brand → 500, bukan 'slug sudah dipakai'", async () => {

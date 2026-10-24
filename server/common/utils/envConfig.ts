@@ -33,6 +33,32 @@ const envSchema = z.object({
 	CLOUDCUBE_SECRET_KEY: optional(z.string().min(1)),
 });
 
+// Storage file (logo, dst.): `local` (default, tulis ke public/uploads) atau `s3` (S3-compatible: Cloudflare R2, MinIO,
+// AWS S3). Dibaca ulang setiap dipakai (tidak di-cache) dan tidak bergantung pada env database.
+const storageEnvSchema = z.object({
+	STORAGE_DRIVER: optional(z.enum(["local", "s3"])).transform((v) => v ?? "local"),
+	// Direktori driver local (default <cwd>/public/uploads); dipakai test untuk direktori sementara.
+	STORAGE_LOCAL_DIR: optional(z.string().min(1)),
+	// Endpoint S3-compatible (R2: https://<account-id>.r2.cloudflarestorage.com); kosong = AWS S3.
+	S3_ENDPOINT: optional(z.string().url()),
+	S3_REGION: optional(z.string().min(1)).transform((v) => v ?? "auto"),
+	S3_BUCKET: optional(z.string().min(1)),
+	S3_ACCESS_KEY_ID: optional(z.string().min(1)),
+	S3_SECRET_ACCESS_KEY: optional(z.string().min(1)),
+	// Base URL publik bucket (R2: domain kustom / https://pub-xxx.r2.dev) untuk menyusun URL file.
+	S3_PUBLIC_URL: optional(z.string().url()),
+});
+
+export type StorageEnv = z.infer<typeof storageEnvSchema>;
+
+export const loadStorageEnv = (source: Record<string, string | undefined> = process.env): StorageEnv => {
+	const parsed = storageEnvSchema.safeParse(source);
+	if (!parsed.success) {
+		throw new Error(`Konfigurasi storage tidak valid: ${parsed.error.issues.map((i) => i.path.join(".")).join(", ")}`);
+	}
+	return parsed.data;
+};
+
 const loadEnv = () => {
 	const parsedEnv = envSchema.safeParse(process.env);
 

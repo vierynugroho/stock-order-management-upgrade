@@ -43,3 +43,6 @@ next-env.d.ts
 .github
 .history/
 !.env.example
+
+# file upload driver storage local (STORAGE_DRIVER=local)
+/public/uploads/

@@ -201,6 +201,8 @@ describe("isolasi lintas brand", () => {
       // Pengaturan global: publik untuk halaman login, ubah hanya platform admin (tanpa brand).
       "app-settings/public/route.ts": { GET: "none" },
       "app-settings/route.ts": { GET: "platform", PATCH: "platform" },
+      // Upload logo: shop.manage (brand aktif) atau platform admin di mode Global — dicek di handler.
+      "uploads/logo/route.ts": { POST: "auth" },
     };
     for (const x of ["expenses", "orders", "payments-transactions", "products-sold", "products", "transactions"]) {
       expected[`reports/${x}/route.ts`] = { GET: `report.${x}.view` };

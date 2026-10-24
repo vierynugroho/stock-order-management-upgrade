@@ -61,6 +61,8 @@ Menu/halaman ditampilkan berdasarkan permission brand aktif (`lib/permissions.ts
 | Order (lihat, buat, ubah) | Ya | Ya | Ya |
 | Product (lihat) | Ya | Ya | Ya |
 | Product (tambah/ubah/hapus, import/export) | Ya | Tidak | Ya |
+| Stok varian yang sudah ada: tambah (`product.stock-increase`) | Ya | Tidak | Ya |
+| Stok varian yang sudah ada: kurangi (`product.stock-decrease`) | Ya | Tidak | Tidak |
 | Kelola kategori | Ya | Tidak | Tidak |
 | Customers | Ya | Ya | Ya |
 | Expenses | Ya | Tidak | Ya |
@@ -75,6 +77,33 @@ Menu/halaman ditampilkan berdasarkan permission brand aktif (`lib/permissions.ts
 - Label role di Header/Profil/Dashboard: "Superadmin" bila platform admin (diikuti role di brand aktif, mis.
   "Superadmin · Brand Admin"), selain itu nama role di brand aktif. `GET /api/auth/current` mengembalikan
   `platformRole: "Superadmin" | null` di samping `role` (nama role di brand aktif).
+
+- Stok: pada update produk, menaikkan stok varian yang sudah ada butuh `product.stock-increase`, menurunkannya butuh
+  `product.stock-decrease` (403 bila tidak punya). Varian baru dan produk baru bebas menentukan stok awal. Import Excel
+  produk hanya membuat produk baru, jadi tidak terkena aturan ini.
+- `users.role` (enum lama, dibaca Express) disinkronkan saat keanggotaan berubah: Brand Admin bawaan → `BRAND_ADMIN`,
+  Brand User bawaan → `BRAND_USER`, role kustom → tidak diubah; `SUPERADMIN` (platform admin) tidak pernah diturunkan.
+
+### Mode Global (Superadmin) & branding
+- Superadmin selalu login di **mode Global** (token tanpa brand). `POST /api/auth/switch-brand` dengan
+  `{ "brandId": "<uuid>" }` masuk ke brand, `{ "brandId": null }` kembali ke Global (hanya platform admin).
+- `GET /api/auth/current` mengembalikan `mode: "global" | "brand"` dan `branding` efektif
+  (`appName`, `logo`, `primaryLight`, `secondaryLight`, `primaryDark`, `secondaryDark`): logo & warna brand aktif bila
+  diisi, per field fallback ke pengaturan global.
+- Pengaturan global (tabel singleton `app_settings`): `GET /api/app-settings/public` (tanpa login, untuk halaman
+  login) dan `GET/PATCH /api/app-settings` (platform admin). Branding per brand diubah lewat `PATCH /api/shop`.
+
+### Storage file (logo)
+- `server/lib/storage.ts`: `putObject({ key, body, contentType }) → URL publik` dan `deleteObject(url)`. DB hanya
+  menyimpan URL. Driver dari env `STORAGE_DRIVER`:
+  - `local` (default): file di `public/uploads/<key>` (di-gitignore), URL `/uploads/<key>` disajikan oleh
+    `app/uploads/[...key]/route.ts` (file yang ditambahkan setelah build tidak disajikan `next start` dari `public/`).
+    Butuh disk persisten — tidak cocok untuk serverless/container tanpa volume.
+  - `s3`: bucket S3-compatible lewat `S3_ENDPOINT`, `S3_REGION` (default `auto`), `S3_BUCKET`, `S3_ACCESS_KEY_ID`,
+    `S3_SECRET_ACCESS_KEY`, `S3_PUBLIC_URL`. Rekomendasi termurah: **Cloudflare R2** (tanpa biaya egress); lihat
+    `.env.example`.
+- `POST /api/uploads/logo` (multipart field `file`, PNG/JPEG/WEBP/SVG, maks 2 MB) → `{ url }`. Di brand aktif butuh
+  `shop.manage` (logo brand); platform admin di mode Global mengunggah logo aplikasi.
 
 ## Lisensi
 license by viery

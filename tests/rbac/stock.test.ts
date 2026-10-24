@@ -138,6 +138,59 @@ describe("izin stok pada update produk", () => {
     assert.equal((await basePrisma().productVariant.findUniqueOrThrow({ where: { id: variantId } })).color, "Putih");
   });
 
+  it("stok null / \"\" / bukan angka pada varian lama → 400 (JSON & form-data), stok tidak berubah", async () => {
+    await setStock(100);
+    for (const token of [tokens.increaseOnly, tokens.noStock, tokens.brandAdmin]) {
+      for (const stock of [null, "", "   ", "abc"]) {
+        const res = await putStock(token, [{ ...variantPayload(0), stock }]);
+        assert.equal(res.status, 400, `${JSON.stringify(stock)}: ${JSON.stringify(res.body)}`);
+      }
+      for (const stock of ["", "abc"]) {
+        const form = new FormData();
+        form.append("productVariants[0].id", variantId);
+        form.append("productVariants[0].sku", "STOCK-SKU");
+        form.append("productVariants[0].stock", stock);
+        form.append("productVariants[0].size", "M");
+        form.append("productVariants[0].color", "Hitam");
+        const res = await call(productIdRoute.PUT, {
+          method: "PUT",
+          url: `/api/products/${productId}`,
+          token,
+          params: { id: productId },
+          form,
+        });
+        assert.equal(res.status, 400, `form ${JSON.stringify(stock)}: ${JSON.stringify(res.body)}`);
+      }
+    }
+    assert.equal(await stockNow(), 100);
+    // String angka dibandingkan setelah koersi yang sama dengan schema: "100" = tidak berubah, "90" = turun.
+    assert.equal((await putStock(tokens.noStock, [{ ...variantPayload(0), stock: "100" }])).status, 200);
+    const down = await putStock(tokens.increaseOnly, [{ ...variantPayload(0), stock: "90" }]);
+    assert.equal(down.status, 403);
+    assert.equal(await stockNow(), 100);
+  });
+
+  it("varian milik produk lain (brand sama) → 404, tidak berubah", async () => {
+    const other = await basePrisma().product.create({
+      data: {
+        brandId,
+        name: "Produk Lain",
+        type: "BARANG_STOK_SENDIRI",
+        productVariants: { create: [{ sku: "OTHER-SKU", stock: 5, size: "M", color: "Hitam" }] },
+      },
+      include: { productVariants: true },
+    });
+    const otherVariant = other.productVariants[0].id;
+    for (const token of [tokens.brandAdmin, tokens.noStock]) {
+      const res = await putStock(token, [{ ...variantPayload(5), id: otherVariant, sku: "DIBAJAK" }]);
+      assert.equal(res.status, 404, JSON.stringify(res.body));
+      assert.equal(res.body.message, "Data tidak ditemukan di brand aktif");
+    }
+    const row = await basePrisma().productVariant.findUniqueOrThrow({ where: { id: otherVariant } });
+    assert.equal(row.sku, "OTHER-SKU");
+    assert.equal(row.productId, other.id);
+  });
+
   it("varian baru pada update: stok awal bebas tanpa izin stok, varian tertaut ke produk", async () => {
     await setStock(100);
     const res = await putStock(tokens.noStock, [variantPayload(100), variantPayload(50, null)]);

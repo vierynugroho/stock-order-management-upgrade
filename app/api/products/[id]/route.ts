@@ -18,7 +18,7 @@ export const PUT = createHandler<Params>(
 		permission: "product.update",
 		nestedBody: true,
 		// Cek kepemilikan brand dulu: validateStock membaca varian dari body.
-		guards: [assertProductBrandRefs, ({ body, access }) => validateStock(body, access)],
+		guards: [assertProductBrandRefs, ({ body, access, params }) => validateStock(body, access, params.id)],
 		schema: UpdateProductRequestSchema,
 	},
 	async ({ params, body, files }) => {

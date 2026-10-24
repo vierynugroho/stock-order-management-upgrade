@@ -2,42 +2,57 @@ import { ServiceResponse } from "@/server/common/models/serviceResponse";
 import { UUID_RE } from "@/server/common/utils/commonValidation";
 import { prismaClient } from "@/server/config/prisma";
 import type { BrandAccess } from "@/server/rbac/access";
-import { asList, asRecord } from "./brandRefs";
-import { missingPermission } from "./handler";
 import { StatusCodes } from "http-status-codes";
+import { BRAND_REF_NOT_FOUND, asList, asRecord } from "./brandRefs";
+import { missingPermission } from "./handler";
 
 /**
- * Guard update produk: mengubah stok varian yang SUDAH ADA (`productVariants[].id` terisi) butuh
- * `product.stock-increase` bila stok naik dan `product.stock-decrease` bila turun. Varian baru (tanpa id) bebas
- * menentukan stok awal (cukup `product.update`). Dijalankan setelah `assertProductBrandRefs`, jadi id varian sudah
- * dipastikan milik brand aktif. Stok yang tidak berupa angka dibiarkan untuk ditolak validasi schema.
+ * Stok seperti yang akan ditulis service (schema memakai `z.coerce.number()`): hanya number / string angka. Nilai
+ * kosong (null, "", spasi) atau bukan angka → `null` (ditolak), karena koersi akan mengubahnya menjadi 0 / NaN.
+ */
+const coerceStock = (value: unknown): number | null => {
+	if (typeof value === "number") return Number.isFinite(value) ? value : null;
+	if (typeof value !== "string" || value.trim() === "") return null;
+	const n = Number(value);
+	return Number.isFinite(n) ? n : null;
+};
+
+/**
+ * Guard update produk untuk varian yang SUDAH ADA (`productVariants[].id` terisi), dijalankan setelah
+ * `assertProductBrandRefs`:
+ * - varian harus milik produk `productId` (bukan sekadar brand aktif) → selain itu 404;
+ * - stok wajib angka (null / "" / bukan angka → 400);
+ * - stok naik butuh `product.stock-increase`, turun butuh `product.stock-decrease` (403).
+ * Varian baru (tanpa id) bebas menentukan stok awal (cukup `product.update`).
  */
 export const validateStock = async (
 	body: Record<string, unknown>,
 	access: BrandAccess | null,
+	productId: string,
 ): Promise<ServiceResponse<unknown> | null> => {
 	const variants = asList(asRecord(body).productVariants).map(asRecord);
 	const existing = variants.filter((v) => typeof v.id === "string" && v.id !== "");
 	if (existing.length === 0) return null;
 
+	const found = await prismaClient().productVariant.findMany({
+		where: {
+			id: { in: existing.map((v) => v.id as string).filter((id) => UUID_RE.test(id)) },
+			productId: UUID_RE.test(productId) ? productId : undefined,
+		},
+		select: { id: true, stock: true, productId: true },
+	});
+	const stockById = new Map(found.filter((v) => v.productId === productId).map((v) => [v.id, v.stock]));
+
 	const canIncrease = access?.permissions.includes("product.stock-increase") ?? false;
 	const canDecrease = access?.permissions.includes("product.stock-decrease") ?? false;
-	if (canIncrease && canDecrease) return null;
-
-	const found = await prismaClient().productVariant.findMany({
-		where: { id: { in: existing.map((v) => v.id as string).filter((id) => UUID_RE.test(id)) } },
-		select: { id: true, stock: true },
-	});
-	const stockById = new Map(found.map((v) => [v.id, v.stock]));
 
 	for (const variant of existing) {
 		const id = variant.id as string;
-		if (!stockById.has(id)) {
-			return ServiceResponse.failure("Variant not found", { variant_id: id }, StatusCodes.NOT_FOUND);
+		if (!stockById.has(id)) return ServiceResponse.failure(BRAND_REF_NOT_FOUND, null, StatusCodes.NOT_FOUND);
+		const requested = coerceStock(variant.stock);
+		if (requested === null) {
+			return ServiceResponse.failure("Stok varian harus berupa angka", { variant_id: id }, StatusCodes.BAD_REQUEST);
 		}
-		if (variant.stock === undefined || variant.stock === null || variant.stock === "") continue;
-		const requested = Number(variant.stock);
-		if (Number.isNaN(requested)) continue;
 		const current = stockById.get(id) ?? 0;
 		if (requested > current && !canIncrease) return missingPermission("product.stock-increase");
 		if (requested < current && !canDecrease) return missingPermission("product.stock-decrease");

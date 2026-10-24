@@ -11,7 +11,8 @@ import {
 	notInBrand,
 	permissionNotOwned,
 } from "@/server/modules/role/service";
-import { Prisma } from "@prisma/client";
+import { BRAND_USER_ROLE_NAME } from "@/server/rbac/catalog";
+import { Prisma, Roles } from "@prisma/client";
 import bcrypt from "bcrypt";
 import { StatusCodes } from "http-status-codes";
 import type { AddMemberInput, MemberView, NewMemberFields } from "./model";
@@ -44,6 +45,29 @@ const lastBrandAdmin = () =>
 	ServiceResponse.failure("Brand minimal harus memiliki satu Brand Admin", null, StatusCodes.BAD_REQUEST);
 
 class LastBrandAdminError extends Error {}
+
+type Db = Prisma.TransactionClient | ReturnType<typeof basePrisma>;
+
+/** Nilai enum `users.role` (dibaca Express lama) untuk role brand: hanya role bawaan; role kustom → `null` (biarkan). */
+export const legacyRoleFor = (role: { name: string; isDefault: boolean }): Roles | null => {
+	if (isBrandAdminRole(role)) return Roles.BRAND_ADMIN;
+	if (role.isDefault && role.name === BRAND_USER_ROLE_NAME) return Roles.BRAND_USER;
+	return null;
+};
+
+/** Sinkronkan `users.role` dengan role brand tujuan. SUPERADMIN / platform admin tidak pernah diturunkan. */
+async function syncLegacyRole(db: Db, userId: string, role: { name: string; isDefault: boolean }) {
+	const value = legacyRoleFor(role);
+	if (!value) return;
+	await db.user.updateMany({
+		where: {
+			id: userId,
+			isPlatformAdmin: false,
+			OR: [{ role: null }, { role: { not: Roles.SUPERADMIN } }],
+		},
+		data: { role: value },
+	});
+}
 
 const findMembership = (brandId: string, userId: string) =>
 	basePrisma().userBrandRole.findUnique({
@@ -125,9 +149,13 @@ class MemberService {
 					select: { id: true },
 				});
 				if (linked) return alreadyMember();
-				const member = await db.userBrandRole.create({
-					data: { userId: existing.id, brandId, roleId },
-					select: memberSelect,
+				const member = await db.$transaction(async (tx) => {
+					const created = await tx.userBrandRole.create({
+						data: { userId: existing.id, brandId, roleId },
+						select: memberSelect,
+					});
+					await syncLegacyRole(tx, existing.id, created.role);
+					return created;
 				});
 				return ServiceResponse.success("Anggota berhasil ditambahkan", toView(member), StatusCodes.CREATED);
 			}
@@ -159,10 +187,12 @@ class MemberService {
 					},
 					select: { id: true },
 				});
-				return tx.userBrandRole.create({
+				const created = await tx.userBrandRole.create({
 					data: { userId: user.id, brandId, roleId },
 					select: memberSelect,
 				});
+				await syncLegacyRole(tx, user.id, created.role);
+				return created;
 			});
 			return ServiceResponse.success("Anggota berhasil ditambahkan", toView(member), StatusCodes.CREATED);
 		} catch (error) {
@@ -189,9 +219,15 @@ class MemberService {
 
 		if (wasBrandAdmin && !isBrandAdminRole(role)) {
 			try {
-				const updated = await withoutLosingLastBrandAdmin(actor.brandId, membership.role.id, userId, (tx) =>
-					tx.userBrandRole.update({ where: { id: membership.id }, data: { roleId: role.id }, select: memberSelect }),
-				);
+				const updated = await withoutLosingLastBrandAdmin(actor.brandId, membership.role.id, userId, async (tx) => {
+					const row = await tx.userBrandRole.update({
+						where: { id: membership.id },
+						data: { roleId: role.id },
+						select: memberSelect,
+					});
+					await syncLegacyRole(tx, userId, role);
+					return row;
+				});
 				return ServiceResponse.success("Role anggota berhasil diubah", toView(updated));
 			} catch (error) {
 				if (error instanceof LastBrandAdminError) return lastBrandAdmin();
@@ -202,10 +238,14 @@ class MemberService {
 		// Tulis kondisional: hanya bila role keanggotaan masih yang dibaca di atas (keputusan Brand Admin/hak pemberi
 		// diambil dari role itu). Bila berubah di antara baca dan tulis (mis. baru dijadikan Brand Admin), tolak.
 		try {
-			const updated = await basePrisma().userBrandRole.update({
-				where: { id: membership.id, roleId: membership.role.id },
-				data: { roleId: role.id },
-				select: memberSelect,
+			const updated = await basePrisma().$transaction(async (tx) => {
+				const row = await tx.userBrandRole.update({
+					where: { id: membership.id, roleId: membership.role.id },
+					data: { roleId: role.id },
+					select: memberSelect,
+				});
+				await syncLegacyRole(tx, userId, role);
+				return row;
 			});
 			return ServiceResponse.success("Role anggota berhasil diubah", toView(updated));
 		} catch (error) {

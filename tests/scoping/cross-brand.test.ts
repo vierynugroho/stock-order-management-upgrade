@@ -11,12 +11,18 @@ import * as XLSX from "xlsx";
 import * as categoryIdRoute from "../../app/api/categories/[id]/route";
 import * as customerIdRoute from "../../app/api/customers/[id]/route";
 import * as customersRoute from "../../app/api/customers/route";
+import * as deliveryPlaceIdRoute from "../../app/api/delivery-places/[id]/route";
+import * as deliveryPlacesRoute from "../../app/api/delivery-places/route";
 import * as orderIdRoute from "../../app/api/orders/[id]/route";
 import * as ordersExportRoute from "../../app/api/orders/export/excel/route";
 import * as ordersRoute from "../../app/api/orders/route";
+import * as paymentMethodIdRoute from "../../app/api/payment-methods/[id]/route";
+import * as paymentMethodsRoute from "../../app/api/payment-methods/route";
 import * as productIdRoute from "../../app/api/products/[id]/route";
 import * as productsRoute from "../../app/api/products/route";
 import * as reportTransactionsRoute from "../../app/api/reports/transactions/route";
+import * as salesChannelIdRoute from "../../app/api/sales-channels/[id]/route";
+import * as salesChannelsRoute from "../../app/api/sales-channels/route";
 import * as shopRoute from "../../app/api/shop/route";
 import { basePrisma } from "../../server/config/prisma";
 import { runWithContext } from "../../server/http/context";
@@ -330,6 +336,116 @@ describe("isolasi lintas brand", () => {
     assert.equal(all.body.responseObject.meta.totalItems, await base.product.count({ where: { brandId: defaultBrandId } }));
     assert.ok(!JSON.stringify(all.body).includes(B.productId));
   });
+
+  // ---------------------------------------------------------------- pengaturan per brand (CRUD lintas brand)
+  const settingsModules = [
+    {
+      label: "sales-channels",
+      list: () => salesChannelsRoute,
+      item: () => salesChannelIdRoute,
+      bId: () => B.salesChannelId,
+      bName: "Channel B",
+      row: (id: string) => basePrisma().salesChannel.findUnique({ where: { id } }),
+      findByName: (name: string) => basePrisma().salesChannel.findMany({ where: { name } }),
+      create: (name: string) => ({ name, isActive: true }),
+    },
+    {
+      label: "payment-methods",
+      list: () => paymentMethodsRoute,
+      item: () => paymentMethodIdRoute,
+      bId: () => B.paymentMethodId,
+      bName: "Bank B",
+      row: (id: string) => basePrisma().paymentMethod.findUnique({ where: { id } }),
+      findByName: (name: string) => basePrisma().paymentMethod.findMany({ where: { name } }),
+      create: (name: string) => ({ name, bankName: "BCA", bankBranch: "Pusat", accountNumber: "123" }),
+    },
+    {
+      label: "delivery-places",
+      list: () => deliveryPlacesRoute,
+      item: () => deliveryPlaceIdRoute,
+      bId: () => B.deliveryPlaceId,
+      bName: "Gudang B",
+      row: (id: string) => basePrisma().deliveryPlace.findUnique({ where: { id } }),
+      findByName: (name: string) => basePrisma().deliveryPlace.findMany({ where: { name } }),
+      create: (name: string) => ({ name, address: "Jl. Test", phoneNumber: "0800" }),
+    },
+  ];
+
+  for (const m of settingsModules) {
+    describe(`/api/${m.label} terisolasi per brand`, () => {
+      it("GET list tidak memuat item brand B", async () => {
+        const res = await call(m.list().GET, { url: `/api/${m.label}`, token: ownerA });
+        assert.equal(res.status, 200, JSON.stringify(res.body));
+        const text = JSON.stringify(res.body);
+        assert.ok(!text.includes(m.bId()), "id B bocor");
+        assert.ok(!text.includes(m.bName), "nama B bocor");
+        // kontrol: brand B sendiri melihatnya
+        const resB = await call(m.list().GET, { url: `/api/${m.label}`, token: ownerB });
+        assert.ok(JSON.stringify(resB.body).includes(m.bId()));
+      });
+
+      it("GET /[id] item brand B → tidak ditemukan", async () => {
+        const res = await call(m.item().GET, { url: `/api/${m.label}/${m.bId()}`, token: ownerA, params: { id: m.bId() } });
+        assert.ok(res.status === 404 || res.body.success === false, JSON.stringify(res.body));
+        assert.ok(!JSON.stringify(res.body).includes(m.bName));
+      });
+
+      it("PUT item brand B → baris B tidak berubah", async () => {
+        const res = await call(m.item().PUT, {
+          method: "PUT",
+          url: `/api/${m.label}/${m.bId()}`,
+          token: ownerA,
+          params: { id: m.bId() },
+          json: { name: "Dibajak" },
+        });
+        assert.equal(res.body.success, false, JSON.stringify(res.body));
+        const row = await m.row(m.bId());
+        assert.equal(row?.name, m.bName);
+        assert.equal(row?.brandId, brandB);
+      });
+
+      it("DELETE item brand B → baris B masih ada", async () => {
+        const res = await call(m.item().DELETE, {
+          method: "DELETE",
+          url: `/api/${m.label}/${m.bId()}`,
+          token: ownerA,
+          params: { id: m.bId() },
+        });
+        assert.equal(res.body.success, false, JSON.stringify(res.body));
+        assert.ok(await m.row(m.bId()), "baris B terhapus");
+      });
+
+      it("POST baru → brand_id = brand aktif, tidak bisa dipaksa ke brand B lewat body", async () => {
+        const name = `Baru ${m.label} ${randomUUID().slice(0, 8)}`;
+        const res = await call(m.list().POST, {
+          url: `/api/${m.label}`,
+          token: ownerA,
+          json: { ...m.create(name), brandId: brandB, brand: { connect: { id: brandB } } },
+        });
+        assert.equal(res.body.success, true, JSON.stringify(res.body));
+        const rows = await m.findByName(name);
+        assert.equal(rows.length, 1);
+        assert.equal(rows[0].brandId, defaultBrandId);
+
+        // kontrol: PUT/DELETE pada item milik brand aktif tetap berjalan (guard tidak salah tolak)
+        const id = rows[0].id;
+        const put = await call(m.item().PUT, {
+          method: "PUT",
+          url: `/api/${m.label}/${id}`,
+          token: ownerA,
+          params: { id },
+          json: { name: `${name} v2`, brandId: brandB },
+        });
+        assert.equal(put.body.success, true, JSON.stringify(put.body));
+        const updated = await m.row(id);
+        assert.equal(updated?.name, `${name} v2`);
+        assert.equal(updated?.brandId, defaultBrandId);
+        const del = await call(m.item().DELETE, { method: "DELETE", url: `/api/${m.label}/${id}`, token: ownerA, params: { id } });
+        assert.equal(del.body.success, true, JSON.stringify(del.body));
+        assert.equal(await m.row(id), null);
+      });
+    });
+  }
 
   // ---------------------------------------------------------------- id di body
   it("POST /api/orders dengan ordererCustomerId brand B → 404", async () => {

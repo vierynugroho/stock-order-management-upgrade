@@ -33,11 +33,11 @@ const envSchema = z.object({
 	CLOUDCUBE_SECRET_KEY: optional(z.string().min(1)),
 });
 
-// Storage file (logo, dst.): `local` (default, tulis ke public/uploads) atau `s3` (S3-compatible: Cloudflare R2, MinIO,
+// Storage file (logo, dst.): `local` (default, tulis ke storage/uploads) atau `s3` (S3-compatible: Cloudflare R2, MinIO,
 // AWS S3). Dibaca ulang setiap dipakai (tidak di-cache) dan tidak bergantung pada env database.
 const storageEnvSchema = z.object({
 	STORAGE_DRIVER: optional(z.enum(["local", "s3"])).transform((v) => v ?? "local"),
-	// Direktori driver local (default <cwd>/public/uploads); dipakai test untuk direktori sementara.
+	// Direktori driver local (default <cwd>/storage/uploads, di luar public/); dipakai test untuk direktori sementara.
 	STORAGE_LOCAL_DIR: optional(z.string().min(1)),
 	// Endpoint S3-compatible (R2: https://<account-id>.r2.cloudflarestorage.com); kosong = AWS S3.
 	S3_ENDPOINT: optional(z.string().url()),

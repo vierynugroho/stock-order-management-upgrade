@@ -1,5 +1,6 @@
 // Storage (driver local) + POST /api/uploads/logo: izin shop.manage (logo brand) atau platform admin di mode Global
-// (logo aplikasi), hanya png/jpeg/webp/svg, maks 2 MB; file disajikan lewat GET /uploads/<key>.
+// (logo aplikasi), hanya png/jpeg/webp (SVG ditolak), maks 2 MB (body > batas / tanpa Content-Length → 413); file
+// disajikan lewat GET /uploads/<key> dengan header aman.
 import "../helpers/testEnv";
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -11,6 +12,7 @@ import * as uploadLogoRoute from "../../app/api/uploads/logo/route";
 import { basePrisma } from "../../server/config/prisma";
 import { deleteObject, putObject } from "../../server/lib/storage";
 import { migrateTestDb } from "../helpers/db";
+import { NextRequest } from "next/server";
 import { call, loginAs, tokenFor } from "../helpers/http";
 
 const ADMIN = { email: "admin1@albana.com", password: "admin-albana-clodi-123" };
@@ -20,6 +22,10 @@ const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a
 const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(64, 2)]);
 const WEBP = Buffer.concat([Buffer.from("RIFF"), Buffer.from([0, 0, 0, 0]), Buffer.from("WEBPVP8 "), Buffer.alloc(32, 3)]);
 const SVG = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>');
+const SVG_BYPASS = [
+  Buffer.from('<svg xmlns:x="http://www.w3.org/2000/svg"><x:script>alert(1)</x:script></svg>'),
+  Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><a href="jav&#x61;script:alert(1)"><text>x</text></a></svg>'),
+];
 
 let dir: string;
 let brandId: string;
@@ -85,6 +91,20 @@ describe("storage local & upload logo", () => {
     }
   });
 
+  it("default direktori local di luar public/ (storage/uploads)", async () => {
+    delete process.env.STORAGE_LOCAL_DIR;
+    try {
+      const url = await putObject({ key: "test/default-dir.png", body: PNG, contentType: "image/png" });
+      assert.equal(url, "/uploads/test/default-dir.png");
+      assert.ok(existsSync(join(process.cwd(), "storage", "uploads", "test", "default-dir.png")));
+      assert.equal(existsSync(join(process.cwd(), "public", "uploads", "test", "default-dir.png")), false);
+      await deleteObject(url);
+      assert.equal(existsSync(join(process.cwd(), "storage", "uploads", "test", "default-dir.png")), false);
+    } finally {
+      process.env.STORAGE_LOCAL_DIR = dir;
+    }
+  });
+
   it("tanpa token 401; tanpa shop.manage 403; tanpa brand & bukan platform admin 403", async () => {
     assert.equal((await upload(undefined, form(PNG, "image/png"))).status, 401);
     const denied = await upload(legacyAdminToken, form(PNG, "image/png"));
@@ -94,10 +114,17 @@ describe("storage local & upload logo", () => {
     const noBrand = await upload(tokenFor(adminId, null), form(PNG, "image/png"));
     assert.equal(noBrand.status, 403);
     assert.equal(noBrand.body.message, "Brand aktif belum dipilih");
+    // Platform admin dengan token brand basi (brand nonaktif) tidak jatuh ke prefix global app/.
+    const stale = await basePrisma().brand.create({ data: { name: "Basi", slug: "brand-basi-upload", isActive: false } });
+    const res = await upload(tokenFor(superId, stale.id), form(PNG, "image/png"));
+    assert.equal(res.status, 403);
+    assert.equal(res.body.message, "Brand aktif belum dipilih");
   });
 
-  it("tipe salah / isi tidak cocok / SVG berisi script / tanpa file → 400", async () => {
+  it("tipe salah / isi tidak cocok / SVG (termasuk payload bypass) / tanpa file → 400", async () => {
     const cases: [Buffer, string, string?][] = [
+      [SVG, "image/svg+xml"],
+      ...SVG_BYPASS.map((b): [Buffer, string] => [b, "image/svg+xml"]),
       [Buffer.from("halo"), "text/plain"],
       [Buffer.from("GIF89a...."), "image/gif"],
       [Buffer.from("bukan png"), "image/png"],
@@ -111,6 +138,31 @@ describe("storage local & upload logo", () => {
       assert.equal(res.status, 400, `${type}: ${JSON.stringify(res.body)}`);
     }
     assert.equal((await upload(brandAdminToken, form(PNG, "image/png", "logo.png", "gambar"))).status, 400);
+  });
+
+  it("body > batas → 413; tanpa Content-Length → 413; body melebihi Content-Length yang diklaim → 413", async () => {
+    const huge = Buffer.concat([PNG, Buffer.alloc(MAX_BYTES + 100 * 1024)]);
+    const res = await upload(brandAdminToken, form(huge, "image/png"));
+    assert.equal(res.status, 413);
+    const raw = (headers: Record<string, string>, body: BodyInit) =>
+      uploadLogoRoute.POST(
+        new NextRequest(new URL("/api/uploads/logo", "http://localhost:3000"), {
+          method: "POST",
+          headers: { authorization: `Bearer ${brandAdminToken}`, ...headers },
+          body,
+          duplex: "half",
+        } as unknown as ConstructorParameters<typeof NextRequest>[1]),
+        { params: Promise.resolve({}) },
+      );
+    const encoded = new Response(form(PNG, "image/png"));
+    const type = encoded.headers.get("content-type") as string;
+    const bytes = new Uint8Array(await encoded.arrayBuffer());
+    const stream = () => new ReadableStream({ start: (c) => { c.enqueue(bytes); c.close(); } });
+    assert.equal((await raw({ "content-type": type }, stream())).status, 413);
+    const bigBytes = new Uint8Array(await new Response(form(huge, "image/png")).arrayBuffer());
+    const lying = new ReadableStream({ start: (c) => { c.enqueue(bigBytes); c.close(); } });
+    const lied = await raw({ "content-type": type, "content-length": "1000" }, lying);
+    assert.equal(lied.status, 413);
   });
 
   it("lebih dari 2 MB → 400; tepat 2 MB → 201", async () => {
@@ -127,7 +179,6 @@ describe("storage local & upload logo", () => {
       [PNG, "image/png", "png"],
       [JPEG, "image/jpeg", "jpg"],
       [WEBP, "image/webp", "webp"],
-      [SVG, "image/svg+xml", "svg"],
     ] as const) {
       const res = await upload(brandAdminToken, form(body, type));
       assert.equal(res.status, 201, JSON.stringify(res.body));
@@ -147,20 +198,21 @@ describe("storage local & upload logo", () => {
     assert.match(inBrand.body.responseObject.url, new RegExp(`^/uploads/brands/${brandId}/logo-\\d+\\.png$`));
   });
 
-  it("GET /uploads/<key> menyajikan file local dengan content-type & header aman; key tidak aman/tidak ada → 404", async () => {
-    const res = await upload(tokenFor(superId, null), form(SVG, "image/svg+xml"));
+  it("GET /uploads/<key> menyajikan file local dengan content-type & header aman; key tidak aman/tidak ada/svg → 404", async () => {
+    const res = await upload(tokenFor(superId, null), form(PNG, "image/png"));
     const key = (res.body.responseObject.url as string).replace(/^\/uploads\//, "").split("/");
-    const { NextRequest } = await import("next/server");
     const get = (parts: string[]) =>
       uploadsFileRoute.GET(new NextRequest(new URL(`/uploads/${parts.join("/")}`, "http://localhost:3000")), {
         params: Promise.resolve({ key: parts }),
       });
     const file = await get(key);
     assert.equal(file.status, 200);
-    assert.equal(file.headers.get("content-type"), "image/svg+xml");
+    assert.equal(file.headers.get("content-type"), "image/png");
     assert.equal(file.headers.get("x-content-type-options"), "nosniff");
     assert.match(file.headers.get("content-security-policy") ?? "", /default-src 'none'/);
-    assert.deepEqual(Buffer.from(await file.arrayBuffer()), SVG);
+    assert.deepEqual(Buffer.from(await file.arrayBuffer()), PNG);
+    await putObject({ key: "app/lama.svg", body: SVG, contentType: "image/svg+xml" });
+    assert.equal((await get(["app", "lama.svg"])).status, 404);
     assert.equal((await get(["..", "..", "etc", "passwd"])).status, 404);
     assert.equal((await get(["app", "tidak-ada.png"])).status, 404);
   });

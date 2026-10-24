@@ -48,6 +48,9 @@ interface HandlerOptions<P extends Params> {
 	nestedBody?: boolean;
 	// Pemeriksaan tambahan sebelum validasi, mis. validateStock
 	guards?: Guard<P>[];
+	// Batas ukuran body (byte), diperiksa SEBELUM body dibaca: tanpa Content-Length atau melebihi batas → 413; body
+	// yang ternyata lebih besar dari klaimnya juga dihentikan saat dibaca (413). Untuk endpoint upload.
+	maxBodyBytes?: number;
 }
 
 type HandlerResult = ServiceResponse<unknown> | Response;
@@ -63,6 +66,41 @@ const formatValidationError = (err: unknown) => {
 		}));
 	}
 	return err;
+};
+
+const payloadTooLarge = (maxBytes: number) =>
+	ServiceResponse.failure(
+		`Ukuran request maksimal ${Math.floor(maxBytes / 1024)} KB (Content-Length wajib)`,
+		null,
+		StatusCodes.REQUEST_TOO_LONG,
+	);
+
+class BodyTooLargeError extends Error {}
+
+/** Baca body maksimal `maxBytes` byte; melempar BodyTooLargeError bila lebih. */
+const readLimited = async (req: Request, maxBytes: number): Promise<Uint8Array<ArrayBuffer>> => {
+	const chunks: Uint8Array[] = [];
+	let total = 0;
+	if (req.body) {
+		const reader = req.body.getReader();
+		for (;;) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			total += value.byteLength;
+			if (total > maxBytes) {
+				await reader.cancel().catch(() => undefined);
+				throw new BodyTooLargeError();
+			}
+			chunks.push(value);
+		}
+	}
+	const out = new Uint8Array(new ArrayBuffer(total));
+	let offset = 0;
+	for (const chunk of chunks) {
+		out.set(chunk, offset);
+		offset += chunk.byteLength;
+	}
+	return out;
 };
 
 const noActiveBrand = () => ServiceResponse.failure("Brand aktif belum dipilih", null, StatusCodes.FORBIDDEN);
@@ -85,6 +123,14 @@ export const createHandler = <P extends Params = Params>(
 		try {
 			const params = ((await context?.params) ?? {}) as P;
 			const query = parseQuery(req.nextUrl.searchParams);
+
+			const maxBytes = options.maxBodyBytes;
+			if (maxBytes !== undefined) {
+				const declared = req.headers.get("content-length");
+				if (declared === null || !/^\d+$/.test(declared) || Number(declared) > maxBytes) {
+					return json(payloadTooLarge(maxBytes));
+				}
+			}
 
 			const needsBrand = Boolean(options.permission);
 			const needsAuth = needsBrand || Boolean(options.auth || options.platformAdmin);
@@ -114,7 +160,17 @@ export const createHandler = <P extends Params = Params>(
 
 			const brandId = access?.brand.id ?? null;
 			const run = async (): Promise<Response> => {
-				const parsed = await parseBody(req);
+				let source: Request = req;
+				if (maxBytes !== undefined) {
+					try {
+						const bytes = await readLimited(req, maxBytes);
+						source = new Request(req.url, { method: req.method, headers: req.headers, body: bytes });
+					} catch (error) {
+						if (error instanceof BodyTooLargeError) return json(payloadTooLarge(maxBytes));
+						throw error;
+					}
+				}
+				const parsed = await parseBody(source);
 				const body = options.nestedBody ? parseNestedBody(parsed.body) : parsed.body;
 				const ctx: HandlerContext<P> = { req, params, query, body, files: parsed.files, user, brandId, access };
 

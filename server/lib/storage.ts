@@ -1,6 +1,7 @@
 // Penyimpanan file publik (logo brand / aplikasi). Driver dipilih dari env STORAGE_DRIVER:
-// - local (default): tulis ke <STORAGE_LOCAL_DIR | public/uploads>/<key>, URL `/uploads/<key>` (disajikan oleh
-//   app/uploads/[...key]/route.ts, karena file yang ditambahkan ke public/ setelah build tidak disajikan `next start`).
+// - local (default): tulis ke <STORAGE_LOCAL_DIR | storage/uploads>/<key>, URL `/uploads/<key>`. Direktori sengaja DI
+//   LUAR public/: file hanya disajikan oleh app/uploads/[...key]/route.ts (dengan header nosniff + CSP), tidak pernah
+//   oleh static handler Next.
 // - s3: bucket S3-compatible (Cloudflare R2 direkomendasikan: tanpa biaya egress), URL `${S3_PUBLIC_URL}/<key>`.
 // Yang disimpan di DB hanya URL hasil putObject.
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
@@ -29,7 +30,7 @@ const assertSafeKey = (key: string) => {
 	if (!isSafeKey(key)) throw new Error(`Storage key tidak valid: ${JSON.stringify(key)}`);
 };
 
-const localRoot = (config: StorageEnv) => resolve(config.STORAGE_LOCAL_DIR ?? join(process.cwd(), "public", "uploads"));
+const localRoot = (config: StorageEnv) => resolve(config.STORAGE_LOCAL_DIR ?? join(process.cwd(), "storage", "uploads"));
 
 /** Path file local untuk `key`; null bila key tidak aman. */
 const localPathFor = (config: StorageEnv, key: string): string | null => {

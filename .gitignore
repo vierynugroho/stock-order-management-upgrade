@@ -44,5 +44,5 @@ next-env.d.ts
 .history/
 !.env.example
 
-# file upload driver storage local (STORAGE_DRIVER=local)
-/public/uploads/
+# file upload driver storage local (STORAGE_DRIVER=local), sengaja di luar public/
+/storage/uploads/

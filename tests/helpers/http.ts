@@ -27,7 +27,13 @@ export async function call(handler: RouteHandler, opts: CallOptions = {}): Promi
 
   let body: BodyInit | undefined;
   if (opts.form) {
-    body = opts.form; // content-type multipart beserta boundary diisi otomatis
+    // Serialisasi seperti browser: content-type multipart beserta boundary dan Content-Length (createHandler
+    // `maxBodyBytes` mewajibkannya).
+    const encoded = new Response(opts.form);
+    const bytes = new Uint8Array(await encoded.arrayBuffer());
+    headers.set("content-type", encoded.headers.get("content-type") as string);
+    headers.set("content-length", String(bytes.length));
+    body = bytes;
   } else if (opts.json !== undefined) {
     headers.set("content-type", "application/json");
     body = JSON.stringify(opts.json);

@@ -97,13 +97,14 @@ Menu/halaman ditampilkan berdasarkan permission brand aktif (`lib/permissions.ts
 ### Storage file (logo)
 - `server/lib/storage.ts`: `putObject({ key, body, contentType }) → URL publik` dan `deleteObject(url)`. DB hanya
   menyimpan URL. Driver dari env `STORAGE_DRIVER`:
-  - `local` (default): file di `public/uploads/<key>` (di-gitignore), URL `/uploads/<key>` disajikan oleh
-    `app/uploads/[...key]/route.ts` (file yang ditambahkan setelah build tidak disajikan `next start` dari `public/`).
+  - `local` (default): file di `storage/uploads/<key>` (di-gitignore, sengaja di luar `public/`), URL `/uploads/<key>`
+    hanya disajikan oleh `app/uploads/[...key]/route.ts` dengan header `nosniff` + CSP sandbox.
     Butuh disk persisten — tidak cocok untuk serverless/container tanpa volume.
   - `s3`: bucket S3-compatible lewat `S3_ENDPOINT`, `S3_REGION` (default `auto`), `S3_BUCKET`, `S3_ACCESS_KEY_ID`,
     `S3_SECRET_ACCESS_KEY`, `S3_PUBLIC_URL`. Rekomendasi termurah: **Cloudflare R2** (tanpa biaya egress); lihat
     `.env.example`.
-- `POST /api/uploads/logo` (multipart field `file`, PNG/JPEG/WEBP/SVG, maks 2 MB) → `{ url }`. Di brand aktif butuh
+- `POST /api/uploads/logo` (multipart field `file`, PNG/JPEG/WEBP — SVG tidak didukung, maks 2 MB; body tanpa
+  `Content-Length` atau melebihi batas → 413 sebelum dibaca) → `{ url }`. Di brand aktif butuh
   `shop.manage` (logo brand); platform admin di mode Global mengunggah logo aplikasi.
 
 ## Lisensi

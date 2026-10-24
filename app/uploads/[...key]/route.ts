@@ -3,7 +3,8 @@ import { LOGO_TYPES } from "@/server/modules/upload/service";
 import type { NextRequest } from "next/server";
 
 // Menyajikan file driver storage `local` (URL `/uploads/<key>`). Dibutuhkan karena `next start` hanya menyajikan isi
-// public/ yang sudah ada saat build. Header ketat: SVG tidak boleh menjalankan script bila dibuka langsung.
+// public/ yang sudah ada saat build, dan direktori local sengaja di luar public/. Hanya tipe raster logo (png/jpg/webp);
+// header nosniff + CSP sandbox agar file tidak pernah dieksekusi sebagai dokumen aktif.
 const CONTENT_TYPES: Record<string, string> = Object.fromEntries(
 	Object.entries(LOGO_TYPES).map(([type, ext]) => [ext, type]),
 );

@@ -1,13 +1,17 @@
 import { z } from "zod/v3";
 
+// Variabel opsional yang ditulis kosong di .env (`KEY=""`) dianggap tidak diisi.
+const optional = <T extends z.ZodTypeAny>(schema: T) =>
+	z.preprocess((value) => (value === "" ? undefined : value), schema.optional());
+
 const envSchema = z.object({
 	NODE_ENV: z.enum(["development", "production", "test"]).default("production"),
 
 	HOST: z.string().min(1).default("localhost"),
 
-	DATABASE_POOL_URL: z.string().min(1).optional(),
-	DATABASE_POOL_URL_DEV: z.string().min(1).optional(),
-	DATABASE_POOL_URL_PROD: z.string().min(1).optional(),
+	DATABASE_POOL_URL: optional(z.string().min(1)),
+	DATABASE_POOL_URL_DEV: optional(z.string().min(1)),
+	DATABASE_POOL_URL_PROD: optional(z.string().min(1)),
 
 	PORT: z.coerce.number().int().positive().default(8080),
 
@@ -18,15 +22,15 @@ const envSchema = z.object({
 	COMMON_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(1000),
 
 	// AWS CloudCube variables
-	CLOUDCUBE_BUCKET: z.string().min(1).optional(),
+	CLOUDCUBE_BUCKET: optional(z.string().min(1)),
 
-	CLOUDCUBE_URL: z.string().url().optional(),
+	CLOUDCUBE_URL: optional(z.string().url()),
 
-	CLOUDCUBE_REGION: z.string().min(1).optional(),
+	CLOUDCUBE_REGION: optional(z.string().min(1)),
 
-	CLOUDCUBE_ACCESS_KEY: z.string().min(1).optional(),
+	CLOUDCUBE_ACCESS_KEY: optional(z.string().min(1)),
 
-	CLOUDCUBE_SECRET_KEY: z.string().min(1).optional(),
+	CLOUDCUBE_SECRET_KEY: optional(z.string().min(1)),
 });
 
 const loadEnv = () => {

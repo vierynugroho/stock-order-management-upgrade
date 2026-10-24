@@ -2,6 +2,7 @@
 // Bukan data brand: selalu basePrisma().
 import { ServiceResponse } from "@/server/common/models/serviceResponse";
 import { basePrisma } from "@/server/config/prisma";
+import { deleteReplacedLogo } from "@/server/modules/upload/service";
 import { DEFAULT_APP_SETTINGS } from "./defaults";
 import { type AppSettingsView, BRANDING_COLOR_FIELDS, type Branding, type UpdateAppSettingsInput } from "./model";
 
@@ -77,12 +78,15 @@ class AppSettingsService {
 			// null / "" = kembali ke palet default (kolom NOT NULL).
 			if (value !== undefined) data[field] = value || DEFAULT_APP_SETTINGS[field];
 		}
+		const previous = data.logo !== undefined ? (await readAppSettings()).logo : null;
 		const row = await basePrisma().appSetting.upsert({
 			where: { id: SINGLETON_ID },
 			create: { id: SINGLETON_ID, ...data },
 			update: data,
 			select: SETTINGS_SELECT,
 		});
+		// Logo global diganti / dikosongkan → file lama di folder app/ dihapus (best effort, setelah update sukses).
+		if (data.logo !== undefined) await deleteReplacedLogo(previous, row.logo, "app");
 		return ServiceResponse.success("Pengaturan aplikasi berhasil diubah", row);
 	}
 }

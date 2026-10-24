@@ -72,6 +72,39 @@ const keyFromUrl = (publicUrl: string | null, url: string): string | null => {
 	return isSafeKey(key) ? key : null;
 };
 
+/** Base URL publik driver aktif (null = URL `/uploads/<key>`), tanpa membuat client S3. */
+const activePublicUrl = (config: StorageEnv): string | null =>
+	config.STORAGE_DRIVER === "s3" && config.S3_PUBLIC_URL ? config.S3_PUBLIC_URL.replace(/\/+$/, "") : null;
+
+/** Key storage dari URL hasil putObject driver aktif; null bila URL bukan milik storage ini (mis. ImageKit). */
+export const managedKey = (url: string | null | undefined): string | null => {
+	if (!url) return null;
+	try {
+		return keyFromUrl(activePublicUrl(loadStorageEnv()), url);
+	} catch {
+		return null;
+	}
+};
+
+/**
+ * Hapus banyak file sekaligus (paralel) untuk pembersihan setelah data diganti/dihapus. Null/kosong, duplikat, URL
+ * yang bukan milik storage aktif, dan key di luar `prefix` (bila diisi) diabaikan. Tidak pernah melempar: kegagalan
+ * dicatat saja, karena operasi data yang sudah sukses tidak boleh gagal hanya karena file lama tidak terhapus.
+ */
+export async function deleteObjects(
+	urls: readonly (string | null | undefined)[],
+	options: { prefix?: string } = {},
+): Promise<void> {
+	const targets = [...new Set(urls.filter((url): url is string => Boolean(url)))].filter((url) => {
+		const key = managedKey(url);
+		return key !== null && (!options.prefix || key.startsWith(options.prefix));
+	});
+	const results = await Promise.allSettled(targets.map((url) => deleteObject(url)));
+	results.forEach((result, i) => {
+		if (result.status === "rejected") console.error(`Gagal menghapus file storage ${targets[i]}:`, result.reason);
+	});
+}
+
 /** Simpan `body` di `key` dan kembalikan URL publiknya. */
 export async function putObject({ key, body, contentType }: PutObjectInput): Promise<string> {
 	assertSafeKey(key);

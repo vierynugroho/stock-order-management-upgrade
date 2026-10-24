@@ -2,6 +2,7 @@ import { ServiceResponse } from "@/server/common/models/serviceResponse";
 import { basePrisma } from "@/server/config/prisma";
 import { StatusCodes } from "http-status-codes";
 import { BRANDING_COLOR_FIELDS } from "@/server/modules/app-settings/model";
+import { brandFolder, deleteReplacedLogo } from "@/server/modules/upload/service";
 import type { CreateShopSettingType, UpdateShopSettingType } from "./model";
 
 type BrandingUpdate = Partial<Record<(typeof BRANDING_COLOR_FIELDS)[number] | "logo", string | null>>;
@@ -60,7 +61,7 @@ class ShopService {
       }
 
       return ServiceResponse.success("Berhasil mendapatkan pengaturan toko", shopSetting, StatusCodes.OK);
-    } catch (error) {
+    } catch {
       return ServiceResponse.failure(
         "Terjadi kesalahan saat mengambil pengaturan toko",
         null,
@@ -71,7 +72,10 @@ class ShopService {
 
   public async updateShopSetting(brandId: string, updateData: UpdateShopSettingType["body"]) {
     try {
-      const existing = await basePrisma().brand.findUnique({ where: { id: brandId }, select: { id: true } });
+      const existing = await basePrisma().brand.findUnique({
+        where: { id: brandId },
+        select: { id: true, slug: true, logo: true },
+      });
 
       if (!existing) {
         return ServiceResponse.failure("Pengaturan toko belum dibuat", null, StatusCodes.NOT_FOUND);
@@ -93,8 +97,11 @@ class ShopService {
         select: SHOP_FIELDS,
       });
 
+      // Logo diganti / dikosongkan → file lama di folder brand ini dihapus (best effort, setelah update sukses).
+      await deleteReplacedLogo(existing.logo, updatedShopSetting.logo, brandFolder(existing));
+
       return ServiceResponse.success("Berhasil mengupdate pengaturan toko", updatedShopSetting, StatusCodes.OK);
-    } catch (error) {
+    } catch {
       return ServiceResponse.failure(
         "Terjadi kesalahan saat mengupdate pengaturan toko",
         null,

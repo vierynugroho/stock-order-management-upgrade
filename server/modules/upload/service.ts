@@ -2,7 +2,8 @@
 // didukung karena bisa memuat script), ukuran, dan isi file cocok dengan tipenya (magic bytes).
 import { ServiceResponse } from "@/server/common/models/serviceResponse";
 import type { UploadedFile } from "@/server/common/types/uploadedFile";
-import { putObject } from "@/server/lib/storage";
+import { basePrisma } from "@/server/config/prisma";
+import { deleteObjects, putObject } from "@/server/lib/storage";
 import { StatusCodes } from "http-status-codes";
 
 export const MAX_LOGO_BYTES = 2 * 1024 * 1024;
@@ -42,6 +43,25 @@ export const brandFolder = (brand: { id: string; slug: string }): string => {
 	const slug = brand.slug.toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "") || "brand";
 	return `brands/${slug}-${brand.id.replace(/-/g, "").slice(0, 6)}`;
 };
+
+/**
+ * Setelah logo diganti / dikosongkan (DB sudah ter-update): hapus file logo lama bila berada di folder `prefix`
+ * (folder brand itu sendiri / `app/` untuk logo global — logo bisa diisi URL apa saja, jadi file brand lain tidak
+ * boleh ikut terhapus) dan tidak lagi dipakai brand lain maupun pengaturan global. Tidak pernah melempar.
+ */
+export async function deleteReplacedLogo(oldUrl: string | null | undefined, newUrl: string | null | undefined, prefix: string) {
+	if (!oldUrl || oldUrl === newUrl) return;
+	try {
+		const [brands, settings] = await Promise.all([
+			basePrisma().brand.count({ where: { logo: oldUrl } }),
+			basePrisma().appSetting.count({ where: { logo: oldUrl } }),
+		]);
+		if (brands + settings > 0) return;
+		await deleteObjects([oldUrl], { prefix: `${prefix}/` });
+	} catch (error) {
+		console.error(`Gagal membersihkan logo lama ${oldUrl}:`, error);
+	}
+}
 
 class UploadService {
 	/** Simpan logo di `<prefix>/logo-<timestamp>.<ext>` dan kembalikan `{ url }`. */

@@ -3,31 +3,51 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea, FormFieldWrapper } from "@/components/ui/input";
-import {useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { settingSchema, SettingFormValues } from "@/schemas/zod.schemas";
-import {
-  Save,
-  Store,
-  FileText,
-} from "lucide-react";
+import { Save, Store, FileText, Paintbrush, ImageIcon } from "lucide-react";
 import { useShop, useUpdateShop } from "@/hooks/useShops";
-import { LogoUpload } from "./LogoUpload";
+import { usePublicBranding } from "@/hooks/useBranding";
 import { useToast } from "@/hooks/use-toast";
 import { LoadingState } from "@/components/shared/LoadingState";
+import { ColorField } from "@/components/branding/ColorField";
+import { BrandingPreview } from "@/components/branding/BrandingPreview";
+import { LogoUploader } from "@/components/branding/LogoUploader";
+import {
+  BRANDING_COLOR_FIELDS,
+  buildColorPatch,
+  COLOR_FIELD_LABELS,
+  mergeBrandColors,
+  resolveBranding,
+  type NullableBrandColors,
+} from "@/lib/branding";
+import { getApiErrorMessage } from "@/lib/utils";
+import type { ApiShop } from "@/types/api";
 
-const DEFAULT_LOGO = "https://albana-grosir.my.id/logo/albana-clodi-logo.svg";
-type ImageState = { preview: string; file?: File };
+const NO_COLORS: NullableBrandColors = { primaryLight: null, secondaryLight: null, primaryDark: null, secondaryDark: null };
+
+const colorsOf = (shop: ApiShop): NullableBrandColors => ({
+  primaryLight: shop.primaryLight ?? null,
+  secondaryLight: shop.secondaryLight ?? null,
+  primaryDark: shop.primaryDark ?? null,
+  secondaryDark: shop.secondaryDark ?? null,
+});
 
 export default function SettingForm() {
-
   const { toast } = useToast();
 
   const { data: shop, isLoading } = useShop();
-  const { mutateAsync: updateShop } = useUpdateShop();
-  const [logo, setLogo] = useState<ImageState>({ preview: DEFAULT_LOGO });
-  const [banner, setBanner] = useState<ImageState>({ preview: DEFAULT_LOGO });
+  const { mutateAsync: updateShop, isPending } = useUpdateShop();
+  // Default global (app_settings) untuk "Pakai default global" & pratinjau; endpoint publik karena Brand Admin bukan
+  // platform admin.
+  const { data: publicBranding } = usePublicBranding();
+  const global = resolveBranding(null, publicBranding);
+
+  // Branding brand: logo URL (null = logo global), warna (null = warna global).
+  const [logo, setLogo] = useState<string | null>(null);
+  const [colors, setColors] = useState<NullableBrandColors>(NO_COLORS);
 
   const { register, handleSubmit, reset, formState: { errors } } = useForm<SettingFormValues>({
     resolver: zodResolver(settingSchema),
@@ -45,31 +65,39 @@ export default function SettingForm() {
       owner: shop.owner ?? "",
     });
 
-    setLogo({ preview: shop.logo || DEFAULT_LOGO });
-    setBanner({ preview: shop.banner || DEFAULT_LOGO });
+    // Sinkronkan state branding dengan data toko yang (baru) dimuat dari server.
+    setLogo(shop.logo || null);
+    setColors(colorsOf(shop));
   }, [shop, reset]);
 
   const onSubmit = async (values: SettingFormValues) => {
-    const formData = new FormData();
-    formData.append("name", values.storeName);
-    formData.append("phoneNumber", values.phone);
-    formData.append("address", values.address);
-
-    if (values.description) formData.append("description", values.description);
-    if (values.email) formData.append("email", values.email);
-    if (values.owner) formData.append("owner", values.owner);
-    if (logo.file) formData.append("logo", logo.file);
-    if (banner.file) formData.append("banner", banner.file);
-
-    await updateShop(formData);
-    toast({
+    try {
+      await updateShop({
+        name: values.storeName,
+        phoneNumber: values.phone,
+        address: values.address,
+        // Field opsional kosong tidak dikirim (seperti alur form-data sebelumnya; email "" ditolak server).
+        ...(values.description ? { description: values.description } : {}),
+        ...(values.email ? { email: values.email } : {}),
+        ...(values.owner ? { owner: values.owner } : {}),
+        logo,
+        ...buildColorPatch(colors),
+      });
+      toast({
         title: "Success",
         description: "Berhasil memperbaharui data.",
         variant: "success",
       });
+    } catch (error) {
+      toast({
+        title: "Gagal",
+        description: getApiErrorMessage(error, "Gagal memperbaharui data toko"),
+        variant: "destructive",
+      });
+    }
   };
 
-  if (isLoading){ 
+  if (isLoading) {
     return <LoadingState />;
   }
 
@@ -82,39 +110,56 @@ export default function SettingForm() {
           </CardTitle>
         </CardHeader>
 
-        <CardContent className="grid md:grid-cols-[200px_1fr] gap-6">
-          <div className="space-y-4">
-            <div className="space-y-2">
-              <LogoUpload
-                logo={logo.preview}
-                onChange={(file) => setLogo({ file, preview: URL.createObjectURL(file) })}
-                onDelete={() => setLogo({ preview: DEFAULT_LOGO })}
+        <CardContent className="space-y-4">
+          <FormFieldWrapper label="Nama Toko" error={errors.storeName?.message}>
+            <Input {...register("storeName")} />
+          </FormFieldWrapper>
+
+          <FormFieldWrapper label="Email" error={errors.email?.message}>
+            <Input type="email" {...register("email")} />
+          </FormFieldWrapper>
+
+          <FormFieldWrapper label="Phone" error={errors.phone?.message}>
+            <Input {...register("phone")} />
+          </FormFieldWrapper>
+
+          <FormFieldWrapper label="Owner" error={errors.owner?.message}>
+            <Input {...register("owner")} />
+          </FormFieldWrapper>
+
+          <FormFieldWrapper label="Alamat" error={errors.address?.message}>
+            <Input {...register("address")} />
+          </FormFieldWrapper>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Paintbrush className="h-5 w-5" /> Branding
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          <div className="space-y-2">
+            <p className="text-sm font-medium flex items-center gap-2">
+              <ImageIcon className="h-4 w-4" /> Logo brand
+            </p>
+            <LogoUploader value={logo} onChange={setLogo} emptyHint="Tanpa logo brand: memakai logo global" />
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            {BRANDING_COLOR_FIELDS.map((field) => (
+              <ColorField
+                key={field}
+                label={COLOR_FIELD_LABELS[field]}
+                value={colors[field]}
+                fallback={global[field]}
+                onChange={(value) => setColors((prev) => ({ ...prev, [field]: value }))}
+                resetLabel="Pakai default global"
               />
-            </div>
-
+            ))}
           </div>
-
-          <div className="space-y-4">
-            <FormFieldWrapper label="Nama Toko" error={errors.storeName?.message}>
-              <Input {...register("storeName")} />
-            </FormFieldWrapper>
-
-            <FormFieldWrapper label="Email" error={errors.email?.message}>
-              <Input type="email" {...register("email")} />
-            </FormFieldWrapper>
-
-            <FormFieldWrapper label="Phone" error={errors.phone?.message}>
-              <Input {...register("phone")} />
-            </FormFieldWrapper>
-
-            <FormFieldWrapper label="Owner" error={errors.owner?.message}>
-              <Input {...register("owner")} />
-            </FormFieldWrapper>
-
-            <FormFieldWrapper label="Alamat" error={errors.address?.message}>
-              <Input {...register("address")} />
-            </FormFieldWrapper>
-          </div>
+          <BrandingPreview colors={mergeBrandColors(colors, global)} appName={global.appName} />
         </CardContent>
       </Card>
 
@@ -130,7 +175,7 @@ export default function SettingForm() {
       </Card>
 
       <div className="flex justify-end">
-        <Button type="submit">
+        <Button type="submit" isLoading={isPending}>
           <Save className="mr-2 h-4 w-4" /> Simpan
         </Button>
       </div>

@@ -81,8 +81,9 @@ Menu/halaman ditampilkan berdasarkan permission brand aktif (`lib/permissions.ts
 - Stok: pada update produk, menaikkan stok varian yang sudah ada butuh `product.stock-increase`, menurunkannya butuh
   `product.stock-decrease` (403 bila tidak punya). Varian baru dan produk baru bebas menentukan stok awal. Import Excel
   produk hanya membuat produk baru, jadi tidak terkena aturan ini.
-- `users.role` (enum lama, dibaca Express) disinkronkan saat keanggotaan berubah: Brand Admin bawaan → `BRAND_ADMIN`,
-  Brand User bawaan → `BRAND_USER`, role kustom → tidak diubah; `SUPERADMIN` (platform admin) tidak pernah diturunkan.
+- Sumber kebenaran role: `user_brand_roles.role_id` per brand + `users.is_platform_admin`. Aplikasi Next tidak menulis
+  `users.role` (enum lama milik Express); nilai enum `BRAND_ADMIN`/`BRAND_USER` (`prisma/sql/015`) ada di schema tetapi
+  tidak dipakai.
 
 ### Mode Global (Superadmin) & branding
 - Superadmin selalu login di **mode Global** (token tanpa brand). `POST /api/auth/switch-brand` dengan

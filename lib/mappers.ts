@@ -103,27 +103,13 @@ export function mapApiOrderToOrder(apiOrder: ApiOrder): Order {
     })) || [];
     
     // RUMUS PERHITUNGAN SUBTOTAL, DISKON & TOTAL
-
-    // 1. Subtotal: Diambil dari originalFinalPrice (harga sebelum diskon).
-    // Jika originalFinalPrice tidak tersedia, fallback ke finalPrice.
-    const subtotal = orderDetail?.originalFinalPrice ?? orderDetail?.finalPrice ?? 0;
+    //
+    // finalPrice = nilai barang setelah diskon produk & diskon order, tanpa ongkir/asuransi (dikirim form order
+    // sebagai originalFinalPrice). Diskon sudah terpotong di sini, jadi TIDAK boleh dipotong lagi.
+    // originalFinalPrice dari server adalah angka bantu (barang + biaya lain), bukan subtotal sebelum diskon.
+    const finalPrice = orderDetail?.finalPrice ?? orderDetail?.originalFinalPrice ?? 0;
     const shippingCost = shippingService?.shippingCost || 0;
     const insurance = orderDetail?.otherFees?.insurance || 0;
-    
-    let discount = 0;
-    const finalPrice = orderDetail?.finalPrice || 0;
-
-    // 2. Menghitung Diskon (Prioritas Pertama = Selisih Harga):
-    // Jika originalFinalPrice lebih besar dari finalPrice, maka dipastikan ada potongan diskon,
-    // Rumus: Diskon = originalFinalPrice - finalPrice
-    if (orderDetail?.originalFinalPrice !== undefined && orderDetail.originalFinalPrice > finalPrice) {
-        discount = orderDetail.originalFinalPrice - finalPrice;
-    } 
-    // 3. Menghitung Diskon (Prioritas Kedua = Diskon Nominal Teks):
-    // Jika tidak mendapat selisih di atas, cek apakah ada nilai discount berupa nominal di dalam otherFees.
-    else if (orderDetail?.otherFees?.discount?.type === "nominal") {
-        discount = orderDetail.otherFees.discount.value || 0;
-    }
 
     // 4. Extract specific discounts for UI breakdown
     let productDiscountTotal = 0;
@@ -163,8 +149,14 @@ export function mapApiOrderToOrder(apiOrder: ApiOrder): Order {
         shippingDiscountVal = (orderDetail.otherFees.shippingDiscountPerKg / 1000) * weightInGrams;
     }
 
+    // Diskon ongkir tidak boleh melebihi ongkirnya
+    shippingDiscountVal = Math.min(Math.max(shippingDiscountVal, 0), shippingCost);
+
     // 5. Reconstruct TRUE Subtotal (Gross Subtotal)
     const trueSubtotal = netSubtotal + productDiscountTotal;
+
+    // Total potongan untuk nota: Subtotal − Diskon + Ongkir + Asuransi = Total
+    const discount = productDiscountTotal + orderDiscountVal + shippingDiscountVal;
 
     return {
         id: apiOrder.id,
@@ -191,9 +183,8 @@ export function mapApiOrderToOrder(apiOrder: ApiOrder): Order {
         orderDiscountValue: orderDetail?.otherFees?.discount?.value,
         shippingDiscount: shippingDiscountVal,
         subtotal: trueSubtotal,
-        // 4. Perhitungan Total Pembayaran Akhir:
-        // Rumus: Total = Subtotal + Ongkir + Asuransi - Diskon - Diskon Ongkir
-        total: subtotal + shippingCost + insurance - discount - shippingDiscountVal,
+        // Total = barang setelah diskon (finalPrice) + Ongkir + Asuransi - Diskon Ongkir
+        total: Math.max(finalPrice + shippingCost + insurance - shippingDiscountVal, 0),
         paymentStatus: mapPaymentStatus(orderDetail?.paymentStatus),
         orderStatus: "pending" as Order["orderStatus"],
         note: apiOrder.note,

@@ -141,13 +141,12 @@ export function InvoiceA4({ order, setting, adminName }: Props) {
               <span className="text-gray-600">Ongkir</span>
               <span>{formatCurrency(order.shippingCost)}</span>
             </div>
-            {(setting.showInsurance && order.insurance > 0) ||
-              (order.insurance == 0 && (
-                <div className="flex justify-between">
-                  <span className="text-gray-600">Asuransi</span>
-                  <span>{formatCurrency(order.insurance)}</span>
-                </div>
-              ))}
+            {setting.showInsurance && order.insurance > 0 && (
+              <div className="flex justify-between">
+                <span className="text-gray-600">Asuransi</span>
+                <span>{formatCurrency(order.insurance)}</span>
+              </div>
+            )}
             <div className="flex justify-between font-bold text-[12px] border-t-2 border-gray-800 pt-2 mt-2">
               <span>TOTAL</span>
               <span>{formatCurrency(order.total)}</span>

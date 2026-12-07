@@ -42,9 +42,10 @@ function mapCustomerCategory(
 
 //  * Maps product type from API format to frontend format
 function mapProductType(
-    type: ApiProduct["type"]
+    type: ApiProduct["type"] | null | undefined
 ): Product["type"] {
-    const mapping: Record<ApiProduct["type"], Product["type"]> = {
+    if (!type) return "barang_sendiri";
+    const mapping: Record<NonNullable<ApiProduct["type"]>, Product["type"]> = {
         BARANG_STOK_SENDIRI: "barang_sendiri",
         BARANG_SUPPLIER_LAIN: "suplier",
         BARANG_PRE_ORDER: "pre_order",
@@ -244,7 +245,7 @@ export function mapApiProductListItemToProduct(item: ApiProductListItem): Produc
         // Use category name if available, fallback to ID
         category: item.product.category?.name || item.product.categoryId || "",
         type: mapProductType(item.product.type),
-        description: item.product.description,
+        description: item.product.description || "",
         variants,
         weight: item.product.weight,
         prices: {

@@ -163,12 +163,13 @@ export function ProductForm({
   ): ProductCreatePayload => {
     return {
       product: {
-        categoryId: data.categoryId,
+        categoryId: data.categoryId || undefined,
         name: data.name,
-        type: data.type as
+        type: (data.type || undefined) as
           | "BARANG_STOK_SENDIRI"
           | "BARANG_SUPPLIER_LAIN"
-          | "BARANG_PRE_ORDER",
+          | "BARANG_PRE_ORDER"
+          | undefined,
         description: data.description || "",
         weight: data.weight,
         isPublish: isPublish,
@@ -439,7 +440,6 @@ export function ProductForm({
             {/* Product Type - Radio Buttons in Card Style */}
             <FormFieldWrapper
               label="Jenis Produk"
-              required
               error={errors.type?.message}
             >
               <div className="flex flex-wrap gap-4">
@@ -474,7 +474,6 @@ export function ProductForm({
             {/* Description */}
             <FormFieldWrapper
               label="Deskripsi Produk"
-              required
               error={errors.description?.message}
             >
               <Textarea
@@ -482,11 +481,6 @@ export function ProductForm({
                 className="min-h-30 resize-none"
                 {...register("description")}
               />
-              {!watch("description") && (
-                <p className="text-destructive text-sm mt-1">
-                  Deskripsi Produk wajib diisi.
-                </p>
-              )}
             </FormFieldWrapper>
 
             {/* Weight and Discount */}

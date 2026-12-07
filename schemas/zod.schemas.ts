@@ -153,8 +153,8 @@ const variantSchema = z.object({
 
 export const productFormSchema = z.object({
   name: z.string().min(1, "Nama produk wajib diisi"),
-  categoryId: z.string().min(1, "Kategori wajib dipilih"),
-  type: z.string().min(1, "Jenis produk wajib dipilih"),
+  categoryId: z.string().optional(),
+  type: z.string().optional(),
   description: z.string().optional(),
   weight: z.number().min(0, "Berat minimal 0"),
   isPublish: z.boolean().optional().default(true),

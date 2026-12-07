@@ -12,7 +12,7 @@ function mapApiProductToFormValues(apiProduct: ApiProductDetail) {
     id: apiProduct.id,
     name: apiProduct.name,
     categoryId: apiProduct.categoryId || "",
-    type: apiProduct.type,
+    type: apiProduct.type || "",
     description: apiProduct.description || "",
     weight: apiProduct.weight,
     isPublish: apiProduct.isPublish ?? true,

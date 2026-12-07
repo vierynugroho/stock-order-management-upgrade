@@ -123,10 +123,10 @@ export interface ApiProduct {
 export interface ApiProductListItem {
     product: {
         id: string;
-        categoryId: string;
+        categoryId?: string;
         name: string;
-        type: "BARANG_STOK_SENDIRI" | "BARANG_SUPPLIER_LAIN" | "BARANG_PRE_ORDER";
-        description: string;
+        type?: "BARANG_STOK_SENDIRI" | "BARANG_SUPPLIER_LAIN" | "BARANG_PRE_ORDER";
+        description?: string;
         weight: number;
         isPublish: boolean;
         createdAt: string;
@@ -757,10 +757,10 @@ export interface CustomerCreatePayload {
 // ============================================================
 export interface ProductCreatePayload {
     product: {
-        categoryId: string;
+        categoryId?: string;
         name: string;
-        type: "BARANG_STOK_SENDIRI" | "BARANG_SUPPLIER_LAIN" | "BARANG_PRE_ORDER";
-        description: string;
+        type?: "BARANG_STOK_SENDIRI" | "BARANG_SUPPLIER_LAIN" | "BARANG_PRE_ORDER";
+        description?: string;
         weight: number;
         isPublish?: boolean;
     };

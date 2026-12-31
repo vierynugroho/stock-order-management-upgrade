@@ -29,7 +29,7 @@ export default function ReportPage() {
 
     switch (filterPreset) {
       case "today": {
-        const dateStr = today.toISOString().split("T")[0];
+        const dateStr = format(today, "yyyy-MM-dd");
         return { startDate: dateStr, endDate: dateStr };
       }
       case "week": {

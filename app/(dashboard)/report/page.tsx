@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import { endOfWeek, format, startOfWeek } from "date-fns";
 import { useReportOrders, useReportExpenses} from "@/hooks/useReports";
 import type { ReportQueryParams } from "@/types/api";
 import { StatsGrid } from "@/components/reports/StatsGrid";
@@ -32,7 +33,11 @@ export default function ReportPage() {
         return { startDate: dateStr, endDate: dateStr };
       }
       case "week": {
-        return { week: "1", year: today.getFullYear().toString() };
+        // Senin s/d Minggu, dikirim sebagai rentang tanggal lokal
+        return {
+          startDate: format(startOfWeek(today, { weekStartsOn: 1 }), "yyyy-MM-dd"),
+          endDate: format(endOfWeek(today, { weekStartsOn: 1 }), "yyyy-MM-dd"),
+        };
       }
       case "month": {
         return {

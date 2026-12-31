@@ -29,6 +29,12 @@ function getGroupingContext(date: Date, params?: import("@/types/api").ReportQue
 }
 
 
+// Backend menimpa rentang tanggal jika `year` ikut dikirim, jadi kosongkan saat rentang dipakai
+function getChartYear(params?: import("@/types/api").ReportQueryParams) {
+  if (params?.startDate && params?.endDate) return undefined;
+  return params?.year ? parseInt(params.year) : new Date().getFullYear();
+}
+
 export function useOrderChartData(params?: import("@/types/api").ReportQueryParams) {
   // `useOrders` expects `OrderQueryParams` where `orderYear` is a number
   const queryParams = { 
@@ -75,7 +81,7 @@ export function useOrderChartData(params?: import("@/types/api").ReportQueryPara
 export function useCustomerChartData(params?: import("@/types/api").ReportQueryParams) {
   const queryParams = { 
     ...params, 
-    year: params?.year ? parseInt(params.year) : new Date().getFullYear(),
+    year: getChartYear(params),
     month: params?.month ? parseInt(params.month) : undefined,
   };
 
@@ -122,7 +128,7 @@ export function useCustomerChartData(params?: import("@/types/api").ReportQueryP
 export function useProductChartData(params?: import("@/types/api").ReportQueryParams) {
   const queryParams = { 
     ...params, 
-    year: params?.year ? parseInt(params.year) : new Date().getFullYear(),
+    year: getChartYear(params),
     month: params?.month,
   };
 
@@ -169,7 +175,7 @@ export function useProductChartData(params?: import("@/types/api").ReportQueryPa
 export function useExpensesChartData(params?: import("@/types/api").ReportQueryParams) {
   const queryParams = { 
     ...params, 
-    year: params?.year ? parseInt(params.year) : new Date().getFullYear(),
+    year: getChartYear(params),
     month: params?.month ? parseInt(params.month) : undefined,
   };
 
